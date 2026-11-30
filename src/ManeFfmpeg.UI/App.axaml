@@ -70,6 +70,9 @@
             <StreamGeometry x:Key="IconSpeakerMuted">M10.24,7.21 L13,5 L13,9.96 Z M4,9 L4.96,9 L13,17.04 L13,19 L8,15 L4,15 Z M4,5 L5.91,5 L17.21,16.29 L15.79,17.71 L4,5.91 Z M18.48,19 L18.48,19 Z</StreamGeometry>
             <StreamGeometry x:Key="IconArrowUp">M12,4 L19,11 L17.6,12.4 L13,7.8 V20 H11 V7.8 L6.4,12.4 L5,11 Z</StreamGeometry>
             <StreamGeometry x:Key="IconArrowDown">M12,20 L5,13 L6.4,11.6 L11,16.2 V4 H13 V16.2 L17.6,11.6 L19,13 Z</StreamGeometry>
+            <!-- Scissors for Split: a drawn icon, not the ✂ character, which Inter lacks. Its fallback font differs
+                 per system (Noto Sans CJK on Linux) and its taller line box pushed the label down. -->
+            <StreamGeometry x:Key="IconScissors">M9.64,7.64C9.87,7.14 10,6.59 10,6A4,4 0 0,0 6,2A4,4 0 0,0 2,6A4,4 0 0,0 6,10C6.59,10 7.14,9.87 7.64,9.64L10,12L7.64,14.36C7.14,14.13 6.59,14 6,14A4,4 0 0,0 2,18A4,4 0 0,0 6,22A4,4 0 0,0 10,18C10,17.41 9.87,16.86 9.64,16.36L12,14L19,21H22V20L9.64,7.64M6,8A2,2 0 0,1 4,6A2,2 0 0,1 6,4A2,2 0 0,1 8,6A2,2 0 0,1 6,8M6,20A2,2 0 0,1 4,18A2,2 0 0,1 6,16A2,2 0 0,1 8,18A2,2 0 0,1 6,20M19,3L13,9L15,11L22,4V3H19Z</StreamGeometry>
             <StreamGeometry x:Key="IconChevronDown">M5.4,8.4 L12,15 L18.6,8.4 L17.2,7 L12,12.2 L6.8,7 Z</StreamGeometry>
             <StreamGeometry x:Key="IconClose">M7,5.25 L12,10.25 L17,5.25 L18.75,7 L13.75,12 L18.75,17 L17,18.75 L12,13.75 L7,18.75 L5.25,17 L10.25,12 L5.25,7 Z</StreamGeometry>
             <SolidColorBrush x:Key="AccentWarnBrush" Color="#F5A623" />

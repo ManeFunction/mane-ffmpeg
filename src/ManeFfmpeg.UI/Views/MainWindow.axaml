@@ -389,7 +389,14 @@
                                 </Button>
                                 <TextBlock Text="{Binding Preview.PositionText}" VerticalAlignment="Center" FontFeatures="tnum" FontSize="12" />
                             </StackPanel>
-                            <Button Classes="tool" Content="✂ Split (S)" Command="{Binding SplitCommand}" />
+                            <!-- Icon and TextBlock like Tools ▾, so the same padding keeps their labels level -->
+                            <Button Classes="tool" Padding="10,5,10,5" Command="{Binding SplitCommand}"
+                                    AutomationProperties.Name="Split (S)">
+                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                    <PathIcon Data="{StaticResource IconScissors}" Width="11" Height="11" VerticalAlignment="Center" />
+                                    <TextBlock Text="Split (S)" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
                             <Button Classes="tool" Content="Delete" Command="{Binding DeleteSelectionCommand}" />
                             <Button Classes="tool" Content="Undo" Command="{Binding UndoCommand}" />
                             <Button Classes="tool" Content="Redo" Command="{Binding RedoCommand}" />

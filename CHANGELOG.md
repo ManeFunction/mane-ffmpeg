@@ -22,7 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   button shows its progress, and choosing the check again in the menu cancels it.
 - Gray buttons have the same shade everywhere. They used to be see-through, so they looked lighter on panels than in
   dialogs or on the timeline's header. Labels on the timeline's toolbar now share one line (*Tools* and the buttons
-  right of it sat a pixel lower than *Split*), and buttons that fill a column centre their label (*Add*, *Duplicate*,
+  right of it sat a pixel lower than *Split*; on Linux, *Split* itself was taller with its label lower, because its ✂
+  came from a fallback font and is now a drawn icon), and buttons that fill a column centre their label (*Add*, *Duplicate*,
   *Delete* in the presets window, *Reset* and the frame and *Use this … for all clips* buttons in the selection
   panel).
 
