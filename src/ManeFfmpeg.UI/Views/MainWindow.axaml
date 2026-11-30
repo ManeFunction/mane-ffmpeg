@@ -401,9 +401,17 @@
                         <TextBlock Grid.Column="1" Text="{Binding StatusMessage}" Classes="dim" VerticalAlignment="Center"
                                    TextTrimming="CharacterEllipsis" Margin="12,0" />
                         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4">
-                            <TextBlock Text="{Binding TimelineDurationText}" VerticalAlignment="Center" Classes="dim" FontFeatures="tnum" Margin="0,0,8,0" />
+                            <!-- Tools' label (a TextBlock, 15 px tall) sits a pixel lower than a plain-text button's (an
+                                 AccessText, 17 px), and its caps are the ones centred in the button: the plain buttons and the
+                                 timecode move down a pixel to its level. -->
+                            <StackPanel.Styles>
+                                <Style Selector="Button.tool">
+                                    <Setter Property="Padding" Value="10,7,10,3" />
+                                </Style>
+                            </StackPanel.Styles>
+                            <TextBlock Text="{Binding TimelineDurationText}" VerticalAlignment="Center" Classes="dim" FontFeatures="tnum" Margin="0,2,8,0" />
                             <!-- Tools ▾: checks of the whole project; while one runs the button shows its progress -->
-                            <Button x:Name="ToolsButton" Classes="tool" Margin="0,0,8,0" FontFeatures="tnum">
+                            <Button x:Name="ToolsButton" Classes="tool" Padding="10,6,10,4" Margin="0,0,8,0" FontFeatures="tnum">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <TextBlock Text="{Binding ToolsText}" VerticalAlignment="Center" />
                                     <PathIcon Data="{StaticResource IconChevronDown}" Width="9" Height="9" VerticalAlignment="Center" />
