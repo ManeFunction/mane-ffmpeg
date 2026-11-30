@@ -402,9 +402,22 @@
                                    TextTrimming="CharacterEllipsis" Margin="12,0" />
                         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4">
                             <TextBlock Text="{Binding TimelineDurationText}" VerticalAlignment="Center" Classes="dim" FontFeatures="tnum" Margin="0,0,8,0" />
-                            <Button Classes="tool" Content="{Binding ClipScanText}" Command="{Binding ScanClippingCommand}" IsEnabled="{Binding ClipScanEnabled}"
-                                    Margin="0,0,8,0" FontFeatures="tnum"
-                                    ToolTip.Tip="{Binding ClipScanTip}" />
+                            <!-- Tools ▾: checks of the whole project; while one runs the button shows its progress -->
+                            <Button x:Name="ToolsButton" Classes="tool" Margin="0,0,8,0" FontFeatures="tnum">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <TextBlock Text="{Binding ToolsText}" VerticalAlignment="Center" />
+                                    <PathIcon Data="{StaticResource IconChevronDown}" Width="9" Height="9" VerticalAlignment="Center" />
+                                </StackPanel>
+                                <Button.Flyout>
+                                    <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                        <MenuItem Header="{Binding ClipScanText}" Command="{Binding ScanClippingCommand}"
+                                                  IsEnabled="{Binding ClipScanEnabled}" ToolTip.Tip="{Binding ClipScanTip}" />
+                                        <MenuItem Header="{Binding RepairDesyncText}" Command="{Binding RepairDesyncCommand}"
+                                                  IsEnabled="{Binding RepairDesyncEnabled}"
+                                                  ToolTip.Tip="{x:Static vm:MainWindowViewModel.RepairDesyncTip}" />
+                                    </MenuFlyout>
+                                </Button.Flyout>
+                            </Button>
                             <Button Classes="tool" Content="{Binding Preview.PreviewToggleText}" Command="{Binding Preview.ToggleCompactCommand}"
                                     Margin="0,0,8,0" ToolTip.Tip="{Binding Preview.CompactTip}" />
                             <Button Classes="tool" Content="−" Command="{Binding ZoomOutCommand}" ToolTip.Tip="Zoom out (−)" />

@@ -531,6 +531,34 @@ internal static class DebugAutomation
                                           string.Join(" ", vm.ClipMarks.Select(m => string.Create(CultureInfo.InvariantCulture,
                                               $"{m.Start.TotalSeconds:0.###}-{m.End.TotalSeconds:0.###}({m.PeakDb:+0.0;-0.0})"))));
                         break;
+                    case "desync-repair":
+                        // desync-repair: runs Tools → Repair de-sync to its end and prints the clips it left
+                        await vm.RepairDesyncCommand.ExecuteAsync(null);
+                        Console.WriteLine($"[desync-repair] status='{vm.StatusMessage}' clips=" +
+                                          string.Join(" ", vm.State.Timeline.Clips.Select(c => string.Create(CultureInfo.InvariantCulture,
+                                              $"{c.In.TotalSeconds:0.###}-{c.Out.TotalSeconds:0.###}{(c.AudioOffset != TimeSpan.Zero ? $"@{c.AudioOffset.TotalSeconds:+0.###;-0.###}" : "")}{(c.Volume == 0 ? "(muted)" : "")}"))));
+                        break;
+                    case "tools-menu":
+                        // tools-menu [png]: opens the Tools menu, prints its items (and saves the button at 2×)
+                        window.ToolsButton.Flyout?.ShowAt(window.ToolsButton);
+                        await Task.Delay(300);
+                        if (window.ToolsButton.Flyout is Avalonia.Controls.MenuFlyout menu)
+                            Console.WriteLine("[tools-menu] button='" + vm.ToolsText + "' items=" + string.Join(" | ",
+                                menu.Items.OfType<Avalonia.Controls.MenuItem>().Select(m => $"{m.Header}{(m.IsEffectivelyEnabled ? "" : " (disabled)")}")));
+                        if (arg.Length > 0 && window.ToolsButton.Flyout is Avalonia.Controls.MenuFlyout shown
+                            && shown.Items.OfType<Avalonia.Controls.MenuItem>().FirstOrDefault()?.GetVisualAncestors()
+                                .OfType<Avalonia.Controls.MenuFlyoutPresenter>().FirstOrDefault() is { } presenter)
+                        {
+                            SaveRetina(presenter, arg);
+                            foreach (var item in presenter.GetVisualDescendants().OfType<Avalonia.Controls.MenuItem>())
+                            {
+                                var label = item.GetVisualDescendants().OfType<Avalonia.Controls.TextBlock>().FirstOrDefault(t => !string.IsNullOrEmpty(t.Text));
+                                Console.WriteLine($"[tools-menu] item y={item.TranslatePoint(default, presenter)?.Y:0.##} h={item.Bounds.Height:0.##} pad={item.Padding} font={item.FontSize} " +
+                                                  $"label y={label?.TranslatePoint(default, item)?.Y:0.##} h={label?.Bounds.Height:0.##}");
+                            }
+                        }
+                        window.ToolsButton.Flyout?.Hide();
+                        break;
                     case "meters":
                         // meters [png]: the level meters' state (and the mixer strip at 2×)
                         Console.WriteLine($"[meters] width={window.MixerStrip.Bounds.Width:0.#} {window.LevelMeters.Describe()}");

@@ -44,10 +44,12 @@ public sealed partial class MainWindowViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ClipScanText))]
     [NotifyPropertyChangedFor(nameof(ClipScanEnabled))]
+    [NotifyPropertyChangedFor(nameof(ToolsText))]
     public partial bool IsScanningClipping { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ClipScanText))]
+    [NotifyPropertyChangedFor(nameof(ToolsText))]
     public partial double ClipScanProgress { get; set; }
 
     public string ClipScanText => IsScanningClipping

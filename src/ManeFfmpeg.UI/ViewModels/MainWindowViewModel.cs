@@ -154,6 +154,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable, IA
         RefreshDirty();
         OnPropertyChanged(nameof(HasClips));
         OnPropertyChanged(nameof(ClipScanEnabled));
+        OnPropertyChanged(nameof(RepairDesyncEnabled));
         OnPropertyChanged(nameof(TimelineDurationText));
         UndoCommand.NotifyCanExecuteChanged();
         RedoCommand.NotifyCanExecuteChanged();

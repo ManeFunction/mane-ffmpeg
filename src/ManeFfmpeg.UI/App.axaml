@@ -134,6 +134,11 @@
         <Style Selector="ComboBoxItem">
             <Setter Property="Padding" Value="11,6.5,11,5.5" />
         </Style>
+        <!-- Menu rows (the Tools and export-mode menus, right-click menus): Fluent pads them 4 above and 7 below, so
+             labels sit 1.5 px high; the same padding as dropdown rows centres them. -->
+        <Style Selector="MenuItem">
+            <Setter Property="Padding" Value="11,6.5,11,5.5" />
+        </Style>
         <!-- Compact 11 pt dropdowns (the crop shape, a file's audio track): whole-pixel rows, 24 − 8 is even. -->
         <Style Selector="ComboBox.compact">
             <Setter Property="FontSize" Value="11" />

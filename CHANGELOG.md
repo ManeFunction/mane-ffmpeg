@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Added
+- **Repair de-sync** (*Tools* menu): finds the places where a video's audio timestamps break and cuts the clips
+  around them, so the sound stays in sync with the picture in the preview and in every export. Breaks are gaps in
+  the audio, and audio squeezed into a moment, which recorders write when they re-send a second of sound after a
+  hiccup. From such a place on, the sound used to play seconds late. A gap gets one cut right after it. The piece over
+  squeezed audio plays the clean sound just before it instead, slipped by the piece's length. It also finds stretches a
+  recorder wrote twice with ordinary timestamps (repeated audio packets, and the picture replayed with them), after
+  which picture and sound go on shifted by different amounts: the repeated picture is cut out and the sound after it is
+  slipped back in sync, also in later clips of the same video. While *Snap to keyframes* is on, cuts land on keyframes
+  like any split, so the repeated picture stays and only the slip is applied. One Undo reverts the whole repair.
+
+### Changed
+- *Check clipping* moved into the new *Tools* menu next to the timeline's duration. While a check runs, the *Tools*
+  button shows its progress, and choosing the check again in the menu cancels it.
 
 ## [2.5.0] - 2026-11-25
 ### Added
