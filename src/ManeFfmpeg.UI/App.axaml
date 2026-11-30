@@ -30,12 +30,31 @@
                     <SolidColorBrush x:Key="PanelBrush" Color="#1E1F24" />
                     <SolidColorBrush x:Key="PanelBorderBrush" Color="#2C2D34" />
                     <SolidColorBrush x:Key="FieldBrush" Color="#18191D" />
+                    <!-- Gray buttons: Fluent fills them with translucent white (20 %, 10 % on hover, 40 % pressed), so
+                         the same button looked lighter on a panel than on a window or the timeline. These are those
+                         fills over a panel, made opaque, so every gray button has one colour wherever it sits. -->
+                    <SolidColorBrush x:Key="ButtonBackground" Color="#4B4C50" />
+                    <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#35353A" />
+                    <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#78797C" />
+                    <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="#4B4C50" />
+                    <SolidColorBrush x:Key="ToggleButtonBackground" Color="#4B4C50" />
+                    <SolidColorBrush x:Key="ToggleButtonBackgroundPointerOver" Color="#35353A" />
+                    <SolidColorBrush x:Key="ToggleButtonBackgroundPressed" Color="#78797C" />
+                    <SolidColorBrush x:Key="ToggleButtonBackgroundDisabled" Color="#4B4C50" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Light">
                     <SolidColorBrush x:Key="WindowBackgroundBrush" Color="#E7E8EC" />
                     <SolidColorBrush x:Key="PanelBrush" Color="#F7F7F9" />
                     <SolidColorBrush x:Key="PanelBorderBrush" Color="#D5D7DD" />
                     <SolidColorBrush x:Key="FieldBrush" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="ButtonBackground" Color="#C6C6C7" />
+                    <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#DEDEE0" />
+                    <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#949495" />
+                    <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="#C6C6C7" />
+                    <SolidColorBrush x:Key="ToggleButtonBackground" Color="#C6C6C7" />
+                    <SolidColorBrush x:Key="ToggleButtonBackgroundPointerOver" Color="#DEDEE0" />
+                    <SolidColorBrush x:Key="ToggleButtonBackgroundPressed" Color="#949495" />
+                    <SolidColorBrush x:Key="ToggleButtonBackgroundDisabled" Color="#C6C6C7" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
 
@@ -87,8 +106,10 @@
         <!-- Labels centered to the pixel: with Inter, a control's height minus its letters' cap height (9 px at
              12 pt, 11 px at 14 pt) must be even, and the padding puts the line box where the caps land in the
              middle. Fluent's defaults leave labels 0.5 to 1.5 px high. -->
+        <!-- A button stretched to fill a column keeps its label in the middle, like one sized to its label. -->
         <Style Selector="Button">
             <Setter Property="Padding" Value="8,6" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
         </Style>
         <Style Selector="ComboBox">
             <Setter Property="Padding" Value="12,6,0,6" />
@@ -227,6 +248,10 @@
             <Setter Property="Background" Value="{StaticResource SaveAudioPressedBrush}" />
             <Setter Property="BorderBrush" Value="{StaticResource SaveAudioPressedBrush}" />
             <Setter Property="Foreground" Value="White" />
+        </Style>
+        <!-- A link in a message box: no box behind it on hover or press either. -->
+        <Style Selector="Button.link:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.link:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
         </Style>
         <Style Selector="GridSplitter">
             <Setter Property="Background" Value="{DynamicResource WindowBackgroundBrush}" />

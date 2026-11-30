@@ -69,10 +69,8 @@
                     </StackPanel>
                     <!-- Same width either way, so the path field doesn't jump when pausing -->
                     <Panel Grid.Column="4" Margin="12,0,0,0" IsVisible="{Binding Export.IsExporting}">
-                        <Button Content="Pause" Padding="16,6" MinWidth="88" HorizontalContentAlignment="Center"
-                                Command="{Binding Export.PauseExportCommand}" IsVisible="{Binding !Export.IsExportPaused}" />
-                        <Button Content="Resume" Padding="16,6" MinWidth="88" HorizontalContentAlignment="Center"
-                                Command="{Binding Export.ResumeExportCommand}" IsVisible="{Binding Export.IsExportPaused}" />
+                        <Button Content="Pause" Padding="16,6" MinWidth="88"                                Command="{Binding Export.PauseExportCommand}" IsVisible="{Binding !Export.IsExportPaused}" />
+                        <Button Content="Resume" Padding="16,6" MinWidth="88"                                Command="{Binding Export.ResumeExportCommand}" IsVisible="{Binding Export.IsExportPaused}" />
                     </Panel>
                     <Button Grid.Column="5" Content="Cancel" Margin="8,0,0,0" Padding="16,6"
                             Command="{Binding Export.CancelExportCommand}" IsVisible="{Binding Export.IsExporting}" />
@@ -401,17 +399,11 @@
                         <TextBlock Grid.Column="1" Text="{Binding StatusMessage}" Classes="dim" VerticalAlignment="Center"
                                    TextTrimming="CharacterEllipsis" Margin="12,0" />
                         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4">
-                            <!-- Tools' label (a TextBlock, 15 px tall) sits a pixel lower than a plain-text button's (an
-                                 AccessText, 17 px), and its caps are the ones centred in the button: the plain buttons and the
-                                 timecode move down a pixel to its level. -->
-                            <StackPanel.Styles>
-                                <Style Selector="Button.tool">
-                                    <Setter Property="Padding" Value="10,7,10,3" />
-                                </Style>
-                            </StackPanel.Styles>
-                            <TextBlock Text="{Binding TimelineDurationText}" VerticalAlignment="Center" Classes="dim" FontFeatures="tnum" Margin="0,2,8,0" />
-                            <!-- Tools ▾: checks of the whole project; while one runs the button shows its progress -->
-                            <Button x:Name="ToolsButton" Classes="tool" Padding="10,6,10,4" Margin="0,0,8,0" FontFeatures="tnum">
+                            <TextBlock Text="{Binding TimelineDurationText}" VerticalAlignment="Center" Classes="dim" FontFeatures="tnum" Margin="0,0,8,0" />
+                            <!-- Tools ▾: checks of the whole project; while one runs the button shows its progress. Its label
+                                 is a TextBlock (15 px tall), not a plain-text button's AccessText (17 px), so a pixel less
+                                 padding on top puts its baseline level with the other tool buttons'. -->
+                            <Button x:Name="ToolsButton" Classes="tool" Padding="10,5,10,5" Margin="0,0,8,0" FontFeatures="tnum">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <TextBlock Text="{Binding ToolsText}" VerticalAlignment="Center" />
                                     <PathIcon Data="{StaticResource IconChevronDown}" Width="9" Height="9" VerticalAlignment="Center" />

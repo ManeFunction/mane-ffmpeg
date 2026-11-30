@@ -74,7 +74,7 @@
                     </Grid.ColumnDefinitions>
                     <CheckBox Content="System notification when an export ends" IsChecked="{Binding Notifications}" />
                     <Button Grid.Column="1" Content="Test" Command="{Binding TestNotificationCommand}"
-                            MinWidth="90" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                            MinWidth="90" HorizontalAlignment="Stretch" />
                 </Grid>
                 <Grid>
                     <Grid.ColumnDefinitions>
@@ -84,7 +84,7 @@
                     <TextBlock Text="{Binding ProjectFilesStatus}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,8,0" />
                     <Button Grid.Column="1" Classes="action" Command="{Binding ToggleProjectFilesCommand}"
                             AutomationProperties.Name="{Binding ProjectFilesAction}"
-                            MinWidth="90" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center">
+                            MinWidth="90" HorizontalAlignment="Stretch">
                         <Panel>
                             <TextBlock Text="Register" Classes.ghost="{Binding ProjectFilesRegistered}" />
                             <TextBlock Text="Unregister" Classes.ghost="{Binding !ProjectFilesRegistered}" />
@@ -101,7 +101,7 @@
                     <CheckBox Content="Check for updates at startup" IsChecked="{Binding CheckForUpdates}" />
                     <Button Grid.Column="1" Classes="action" Click="OnCheckNowClicked" IsEnabled="{Binding !UpdateCheckBusy}"
                             AutomationProperties.Name="{Binding UpdateCheckAction}"
-                            MinWidth="90" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center">
+                            MinWidth="90" HorizontalAlignment="Stretch">
                         <Panel>
                             <TextBlock Text="Check Now" Classes.ghost="{Binding UpdateCheckBusy}" />
                             <TextBlock Text="Checking…" Classes.ghost="{Binding !UpdateCheckBusy}" />

@@ -388,6 +388,28 @@ internal static class DebugAutomation
                         Console.WriteLine($"[quick-action] {arg}: installed={presetsVm.IsQuickAction} button='{presetsVm.QuickActionText}' warnings='{presetsVm.Warnings}'");
                         break;
                     }
+                    case "buttons":
+                    {
+                        // buttons main|presets|settings <png>: the window at 2× and every visible button's bounds,
+                        // padding and font, to compare where their labels and icons sit
+                        var parts = arg.Split(' ', 2);
+                        Window target = parts[0] switch
+                        {
+                            "presets" => new PresetsWindow(),
+                            "settings" => new SettingsWindow(),
+                            _ => window,
+                        };
+                        if (target != window)
+                        {
+                            target.Show();
+                            await Task.Delay(800);
+                        }
+                        await Task.Delay(300);
+                        ReportButtons(target, parts[1]);
+                        if (target != window)
+                            target.Close();
+                        break;
+                    }
                     case "settings-snapshot":
                         await SnapshotWindowAsync(new SettingsWindow(), arg);
                         break;
@@ -763,6 +785,19 @@ internal static class DebugAutomation
 
     /// <summary>Saves a control at 2× (192 dpi), as a Retina screen shows it.</summary>
     private static void SaveRetina(Control control, string path) => SaveControl(control, 2, path);
+
+    private static void ReportButtons(Window window, string path)
+    {
+        SaveControl(window, 2, path);
+        foreach (var b in window.GetVisualDescendants().OfType<Button>())
+        {
+            if (!b.IsEffectivelyVisible || b.TranslatePoint(default, window) is not { } at)
+                continue;
+            var label = b.Content as string ?? b.Name ?? b.Content?.GetType().Name ?? "?";
+            Console.WriteLine(FormattableString.Invariant(
+                $"[button] {at.X:0.##}|{at.Y:0.##}|{b.Bounds.Width:0.##}|{b.Bounds.Height:0.##}|{b.Padding}|{b.FontSize}|{string.Join('.', b.Classes)}|{label}"));
+        }
+    }
 
     private static void SaveSnapshot(Window dialog, string path) => SaveControl(dialog, 1, path);
 

@@ -46,7 +46,7 @@ public static class Dialogs
         for (var i = 0; i < buttons.Length; i++)
         {
             var index = i;
-            var button = new Button { Content = buttons[i], MinWidth = 90, HorizontalContentAlignment = HorizontalAlignment.Center };
+            var button = new Button { Content = buttons[i], MinWidth = 90 };
             if (i == 0)
             {
                 button.IsDefault = true;
@@ -96,6 +96,7 @@ public static class Dialogs
             Padding = new Thickness(0),
             HorizontalAlignment = HorizontalAlignment.Left,
             Cursor = new Cursor(StandardCursorType.Hand),
+            Classes = { "link" },
         };
         ToolTip.SetTip(button, url);
         button.Click += async (_, _) =>

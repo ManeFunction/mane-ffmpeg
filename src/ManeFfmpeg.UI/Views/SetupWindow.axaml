@@ -60,9 +60,9 @@
             <CheckBox Content="Ask again at startup" IsChecked="{Binding AskAtStartup}" VerticalAlignment="Center" />
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
                 <Button Content="{Binding SecondaryText}" Command="{Binding DismissCommand}" IsVisible="{Binding HasSecondary}"
-                        MinWidth="90" HorizontalContentAlignment="Center" />
+                        MinWidth="90" />
                 <Button Content="{Binding PrimaryText}" Command="{Binding ContinueCommand}" Classes="accent" IsDefault="True"
-                        MinWidth="90" HorizontalContentAlignment="Center" />
+                        MinWidth="90" />
             </StackPanel>
         </Grid>
     </StackPanel>
