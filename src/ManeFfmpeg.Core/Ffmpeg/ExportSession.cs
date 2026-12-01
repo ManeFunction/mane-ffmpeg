@@ -16,7 +16,8 @@ public sealed class ExportSession : IDisposable
     private readonly string _logName;
     private readonly Func<string, IDisposable> _keepAwake;
     private IDisposable? _awake;
-    private ExportRunner? _runner;
+    /// <summary>The ffmpeg runs in progress: one for an export, several when audio files convert at once.</summary>
+    private readonly HashSet<ExportRunner> _runners = [];
     private bool _disposed;
 
     /// <param name="reason">What the computer is kept awake for ("Exporting clip.mp4").</param>
@@ -47,7 +48,8 @@ public sealed class ExportSession : IDisposable
             if (IsPaused || _disposed)
                 return;
             IsPaused = true;
-            _runner?.Pause();
+            foreach (var runner in _runners)
+                runner.Pause();
             // A paused export doesn't need the computer awake.
             _awake?.Dispose();
             _awake = null;
@@ -62,7 +64,8 @@ public sealed class ExportSession : IDisposable
                 return;
             IsPaused = false;
             _awake ??= _keepAwake(_reason);
-            _runner?.Resume();
+            foreach (var runner in _runners)
+                runner.Resume();
         }
     }
 
@@ -75,7 +78,7 @@ public sealed class ExportSession : IDisposable
         }
     }
 
-    /// <summary>Runs one plan with ffmpeg (paused at once if the session is), logging the command and the outcome.</summary>
+    /// <summary>Runs one plan with ffmpeg (several may run at once) (paused at once if the session is), logging the command and the outcome.</summary>
     public async Task<ExportResult> RunAsync(FfmpegTools tools, ExportPlan plan, IProgress<ExportProgress>? progress)
     {
         var runner = new ExportRunner(tools);
@@ -84,7 +87,7 @@ public sealed class ExportSession : IDisposable
             ObjectDisposedException.ThrowIf(_disposed, this);
             if (IsPaused)
                 runner.Pause();
-            _runner = runner;
+            _runners.Add(runner);
         }
         AppLog.Write($"{_logName} {plan.Mode} → {plan.OutputPath}\n{plan.CommandText(tools.Ffmpeg)}");
         try
@@ -97,7 +100,7 @@ public sealed class ExportSession : IDisposable
         finally
         {
             lock (_lock)
-                _runner = null;
+                _runners.Remove(runner);
         }
     }
 

@@ -23,7 +23,7 @@
                     <TextBlock Grid.Column="0" Text="Preset" VerticalAlignment="Center" Classes="title" Margin="0,0,8,0" />
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" Margin="0,0,12,0">
                         <ComboBox ItemsSource="{Binding Export.Presets}" SelectedItem="{Binding Export.SelectedPreset}" MinWidth="170"
-                                  IsEnabled="{Binding Export.IsIdle}">
+                                  IsEnabled="{Binding Export.UsesPresets}">
                             <ComboBox.ItemTemplate>
                                 <DataTemplate x:DataType="model:Preset">
                                     <TextBlock Text="{Binding Name}" />
@@ -39,30 +39,38 @@
                             <TextBlock Text="{Binding Export.OutputDisplay}" VerticalAlignment="Center" TextTrimming="LeadingCharacterEllipsis" />
                         </Border>
                         <Button Grid.Column="2" Classes="tool" Content="Choose…" Margin="4,0,0,0"
-                                Command="{Binding Export.ChooseOutputCommand}" IsEnabled="{Binding Export.IsIdle}" />
+                                Command="{Binding Export.ChooseOutputCommand}" IsEnabled="{Binding Export.UsesPresets}" />
                         <Button Grid.Column="3" Classes="tool" Content="Auto" Margin="4,0,0,0"
-                                Command="{Binding Export.UseAutomaticOutputCommand}" IsEnabled="{Binding Export.IsIdle}"
+                                Command="{Binding Export.UseAutomaticOutputCommand}" IsEnabled="{Binding Export.UsesPresets}"
                                 ToolTip.Tip="Name the file after the project / first video" />
                     </Grid>
-                    <!-- [ Export video |▼]: the main part exports, the arrow switches it between exporting the video and
-                         extracting the audio (green). Both labels are laid out, so the button keeps its width in either state. -->
+                    <!-- [ Export video |▼]: the main part exports, the arrow switches it between exporting the video,
+                         extracting the audio (green) and converting the Audio tab's files (purple). All labels are laid out, so
+                         the button keeps its width in every state. -->
                     <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="1" Margin="12,0,0,0" IsVisible="{Binding Export.IsIdle}">
-                        <Button x:Name="ExportButton" Classes="accent export-main" Classes.audio="{Binding Export.IsAudioMode}"
+                        <Button x:Name="ExportButton" Classes="accent export-main" Classes.video="{Binding Export.IsVideoButton}"
+                                Classes.audio="{Binding Export.IsAudioButton}" Classes.convert="{Binding Export.IsConvertMode}"
                                 Padding="22,6" Command="{Binding Export.ExportCommand}">
                             <Panel>
                                 <TextBlock Classes="video-label" Text="Export video" HorizontalAlignment="Center" />
                                 <TextBlock Classes="audio-label" Text="Extract audio" HorizontalAlignment="Center" />
+                                <TextBlock Classes="convert-label" Text="Convert audio" HorizontalAlignment="Center" />
                             </Panel>
                         </Button>
-                        <Button x:Name="ExportModeButton" Classes="accent export-mode" Classes.audio="{Binding Export.IsAudioMode}"
-                                Padding="7,6" VerticalAlignment="Stretch" ToolTip.Tip="Export the video or extract only its audio">
+                        <Button x:Name="ExportModeButton" Classes="accent export-mode" Classes.audio="{Binding Export.IsAudioButton}"
+                                Classes.convert="{Binding Export.IsConvertMode}"
+                                Padding="7,6" VerticalAlignment="Stretch"
+                                ToolTip.Tip="Export the video, extract only its audio, or convert the Audio tab's files">
                             <PathIcon Data="{StaticResource IconChevronDown}" Width="10" Height="10" />
                             <Button.Flyout>
                                 <MenuFlyout Placement="TopEdgeAlignedRight">
                                     <MenuItem Header="Export video" ToggleType="Radio" GroupName="ExportMode"
-                                              IsChecked="{Binding !Export.IsAudioMode, Mode=OneWay}" Command="{Binding Export.UseVideoModeCommand}" />
+                                              IsChecked="{Binding Export.IsVideoButton, Mode=OneWay}" Command="{Binding Export.UseVideoModeCommand}" />
                                     <MenuItem Header="Extract audio" ToggleType="Radio" GroupName="ExportMode"
-                                              IsChecked="{Binding Export.IsAudioMode, Mode=OneWay}" Command="{Binding Export.UseAudioModeCommand}" />
+                                              IsChecked="{Binding Export.IsAudioButton, Mode=OneWay}" Command="{Binding Export.UseAudioModeCommand}" />
+                                    <MenuItem Header="Convert audio" ToggleType="Radio" GroupName="ExportMode"
+                                              IsChecked="{Binding Export.IsConvertMode, Mode=OneWay}" Command="{Binding Export.UseConvertModeCommand}"
+                                              ToolTip.Tip="Convert every file on the Audio tab to another audio format" />
                                 </MenuFlyout>
                             </Button.Flyout>
                         </Button>
@@ -79,7 +87,8 @@
                 <!-- Progress and the last result share one row, so starting an export doesn't shift the layout -->
                 <Grid ColumnDefinitions="*,Auto,Auto" MinHeight="28">
                     <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding Export.IsExporting}">
-                        <ProgressBar Value="{Binding Export.ExportProgress}" Minimum="0" Maximum="100" Height="8" VerticalAlignment="Center" />
+                        <ProgressBar Value="{Binding Export.ExportProgress}" Minimum="0" Maximum="100" Height="8" VerticalAlignment="Center"
+                                     Classes.convert="{Binding Export.IsConvertingAudio}" />
                         <TextBlock Grid.Column="1" Text="{Binding Export.ExportProgressText}" Margin="12,0,0,0" VerticalAlignment="Center"
                                    FontFeatures="tnum" />
                     </Grid>
@@ -128,7 +137,7 @@
                                        TextWrapping="Wrap" FontSize="12" Margin="2,6,0,0"
                                        IsVisible="{Binding FileDropBlockedReason, Converter={x:Static ObjectConverters.IsNotNull}}" />
                             <TabControl x:Name="FilesTabs" Classes="files" SelectedIndex="{Binding FilesTabIndex}" Padding="0">
-                                <TabItem Header="Video">
+                                <TabItem Header="Video" IsEnabled="{Binding !Export.IsConvertMode}">
                                     <Panel>
                                         <TextBlock Text="Drop video files here or use “Add videos…”." Classes="dim" TextWrapping="Wrap"
                                                    HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" Margin="16"
@@ -187,6 +196,19 @@
                                                                       IsVisible="{Binding HasAudioChoice}" Classes="compact" HorizontalAlignment="Stretch"
                                                                       IsEnabled="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).IsTimelineEditable}"
                                                                       ToolTip.Tip="Audio track used from this file" />
+                                                            <!-- Convert audio: this file's conversion -->
+                                                            <StackPanel Spacing="3" Margin="0,2,0,0"
+                                                                        IsVisible="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).Export.IsConvertMode}">
+                                                                <ProgressBar Classes="convert" Value="{Binding ConvertProgress}" Minimum="0" Maximum="100"
+                                                                             Height="4" MinHeight="4" IsVisible="{Binding ShowConvertBar}" />
+                                                                <Panel>
+                                                                    <TextBlock Text="{Binding ConvertText}" FontSize="11" Classes="dim" TextTrimming="CharacterEllipsis"
+                                                                               FontFeatures="tnum" ToolTip.Tip="{Binding ConvertOutput}"
+                                                                               IsVisible="{Binding !IsConversionFailed}" />
+                                                                    <TextBlock Text="{Binding ConvertText}" FontSize="11" TextWrapping="Wrap"
+                                                                               Foreground="{StaticResource ErrorBrush}" IsVisible="{Binding IsConversionFailed}" />
+                                                                </Panel>
+                                                            </StackPanel>
                                                         </StackPanel>
                                                         <Grid.ContextMenu>
                                                             <ContextMenu>

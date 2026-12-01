@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ManeFfmpeg.UI.Services;
 using ManeFfmpeg.Core.Editing;
+using ManeFfmpeg.Core.Ffmpeg;
 using ManeFfmpeg.Core.Media;
 using ManeFfmpeg.Core.Model;
 using ManeFfmpeg.Core.Persistence;
@@ -22,6 +23,8 @@ public interface IMainWindowView
     Task<string?> PickOutputPathAsync(string suggestedPath);
     Task<string?> PickFileAsync(string title);
     Task<int> AskAsync(string title, string message, params string[] buttons);
+    /// <summary>Shows the Convert audio dialog; the options confirmed, or null when cancelled.</summary>
+    Task<AudioConversionOptions?> AskAudioConversionAsync(ConvertAudioViewModel dialog);
     ProjectLayout CaptureLayout();
     void ShowPresets();
     void ShowSettings();

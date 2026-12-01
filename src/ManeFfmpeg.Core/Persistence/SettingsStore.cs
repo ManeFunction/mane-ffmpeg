@@ -39,6 +39,22 @@ public sealed record AppSettings
     public string? LastAudioPresetId { get; set; }
     /// <summary>The export button was last switched to Extract audio; every window starts in that mode.</summary>
     public bool ExtractAudioMode { get; set; }
+    /// <summary>The export button was last switched to Convert audio (it wins over <see cref="ExtractAudioMode"/>).</summary>
+    public bool ConvertAudioMode { get; set; }
+    /// <summary>What Convert audio was last set to; the next conversion starts from it.</summary>
+    public AudioConversionChoice? LastAudioConversion { get; set; }
+}
+
+/// <summary>The Convert audio dialog's choices, by format id and quality label (null rate or channels: as the source).</summary>
+public sealed record AudioConversionChoice
+{
+    public string? FormatId { get; set; }
+    public string? Quality { get; set; }
+    public int? SampleRate { get; set; }
+    public int? Channels { get; set; }
+    /// <summary>Where converted files go; null: next to each source.</summary>
+    public string? OutputFolder { get; set; }
+    public int Parallel { get; set; }
 }
 
 /// <summary>App-wide settings in settings.json.</summary>

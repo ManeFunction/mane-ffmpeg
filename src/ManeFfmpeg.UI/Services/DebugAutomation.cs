@@ -151,8 +151,17 @@ internal static class DebugAutomation
                         vm.RedoCommand.Execute(null);
                         break;
                     case "export-mode":
-                        // export-mode <video|audio>: what the export button does
-                        vm.Export.IsAudioMode = arg == "audio";
+                        // export-mode <video|audio|convert>: what the export button does
+                        if (arg == "convert")
+                            vm.Export.UseConvertModeCommand.Execute(null);
+                        else if (arg == "audio")
+                            vm.Export.UseAudioModeCommand.Execute(null);
+                        else
+                            vm.Export.UseVideoModeCommand.Execute(null);
+                        break;
+                    case "convert":
+                        // convert <format id> [dialog snapshot] [snapshot while running]: Convert audio, confirming its dialog
+                        await ConvertAudioAsync(window, arg.Split(' ', StringSplitOptions.RemoveEmptyEntries));
                         break;
                     case "preset":
                         vm.Export.SelectedPreset = vm.Export.Presets.First(p => p.Name == arg);
@@ -591,6 +600,11 @@ internal static class DebugAutomation
                         await Task.Delay(300);
                         Snapshot(window, arg);
                         break;
+                    case "snapshot-export":
+                        // The export button with its mode arrow, at 2x.
+                        await Task.Delay(300);
+                        SaveControl((Control)window.FindControl<Button>("ExportButton")!.Parent!, 2, arg);
+                        break;
                     case "state":
                         PrintState(window);
                         break;
@@ -648,6 +662,42 @@ internal static class DebugAutomation
     {
         var project = new Project { State = window.ViewModel.State, Layout = window.CaptureLayout() };
         await Core.Persistence.ProjectFile.SaveAsync(project, path);
+    }
+
+    private static async Task ConvertAudioAsync(MainWindow window, string[] args)
+    {
+        var run = window.ViewModel.Export.ExportCommand.ExecuteAsync(null);
+        ConvertAudioWindow? dialog = null;
+        for (var i = 0; i < 100 && dialog is null; i++)
+        {
+            await Task.Delay(100);
+            dialog = window.OwnedWindows.OfType<ConvertAudioWindow>().FirstOrDefault();
+        }
+        if (dialog?.DataContext is not ConvertAudioViewModel dvm)
+        {
+            Console.WriteLine($"[convert] no dialog: {window.ViewModel.Export.ExportStatus}");
+            await run;
+            return;
+        }
+        if (args.Length > 0)
+            dvm.SelectedFormat = dvm.Formats.First(f => f.Format.Id == args[0]);
+        dvm.NextToSource = false;
+        dvm.OutputFolder = Path.Combine(Path.GetTempPath(), "mane-convert-debug");
+        if (args.Length > 1)
+        {
+            await Task.Delay(400);
+            SaveControl(dialog, 1, args[1]);
+        }
+        dvm.ConvertCommand.Execute(null);
+        if (args.Length > 2)
+        {
+            await Task.Delay(700);
+            SaveControl(window, 1, args[2]);
+        }
+        await run;
+        Console.WriteLine($"[convert] {window.ViewModel.Export.ExportStatus}\n{window.ViewModel.Export.ExportLog}");
+        foreach (var file in window.ViewModel.AudioFiles)
+            Console.WriteLine($"[convert] {file.Name}: {file.ConvertText}");
     }
 
     private static void Snapshot(MainWindow window, string path)

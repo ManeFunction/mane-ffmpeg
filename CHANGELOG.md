@@ -16,6 +16,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   which picture and sound go on shifted by different amounts: the repeated picture is cut out and the sound after it is
   slipped back in sync, also in later clips of the same video. While *Snap to keyframes* is on, cuts land on keyframes
   like any split, so the repeated picture stays and only the slip is applied. One Undo reverts the whole repair.
+- **Convert audio**: a third, purple mode of the export button that converts every file on the *Audio* tab to another
+  format: MP3, AAC, Opus, Ogg Vorbis, WMA, AC-3, E-AC-3, MP2, FLAC, ALAC, WavPack, WAV or AIFF. A dialog sets the
+  quality (bitrate, VBR level, bit depth or compression), sample rate, channels, the folder (or next to each file) and
+  how many files convert at once. Each file shows its own progress bar and result on its row. Existing files are never
+  replaced, and the originals stay as they are. While the mode is on, the Files panel stays on the *Audio* tab. If the
+  mode switched to that tab itself, it goes back to *Video* when you leave the mode. The project is read-only while
+  files convert.
 
 ### Changed
 - *Check clipping* moved into the new *Tools* menu next to the timeline's duration. While a check runs, the *Tools*

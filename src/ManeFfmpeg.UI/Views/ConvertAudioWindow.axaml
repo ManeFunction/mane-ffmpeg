@@ -1,0 +1,92 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:ManeFfmpeg.UI.ViewModels"
+        xmlns:ffmpeg="using:ManeFfmpeg.Core.Ffmpeg"
+        x:Class="ManeFfmpeg.UI.Views.ConvertAudioWindow"
+        x:DataType="vm:ConvertAudioViewModel"
+        Title="Convert Audio" Width="480" SizeToContent="Height" CanResize="False"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Icon="/Assets/app.ico">
+    <StackPanel Margin="20" Spacing="14">
+        <StackPanel Spacing="4">
+            <TextBlock Text="{Binding Heading}" FontSize="16" FontWeight="SemiBold" />
+            <TextBlock Text="Every file on the Audio tab is converted to a new file; the originals stay as they are."
+                       Classes="dim" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="8">
+            <TextBlock Text="Format" VerticalAlignment="Center" />
+            <ComboBox Grid.Column="1" ItemsSource="{Binding Formats}" SelectedItem="{Binding SelectedFormat}" HorizontalAlignment="Stretch">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:AudioFormatChoice">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Text="{Binding Label}" Opacity="{Binding Available, Converter={x:Static vm:ConvertAudioWindowConverters.AvailableOpacity}}" />
+                            <TextBlock Grid.Column="1" Text="{Binding Group}" Classes="dim" FontSize="11" Margin="12,0,0,0"
+                                       VerticalAlignment="Center" />
+                        </Grid>
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
+
+            <TextBlock Grid.Row="1" Text="{Binding QualityName}" VerticalAlignment="Center" />
+            <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding Qualities}" SelectedItem="{Binding SelectedQuality}"
+                      HorizontalAlignment="Stretch">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="ffmpeg:AudioQuality">
+                        <TextBlock Text="{Binding Label}" />
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
+
+            <TextBlock Grid.Row="2" Text="Sample rate" VerticalAlignment="Center" />
+            <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding SampleRates}" SelectedItem="{Binding SelectedSampleRate}"
+                      HorizontalAlignment="Stretch">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:OptionalNumber">
+                        <TextBlock Text="{Binding Label}" />
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
+
+            <TextBlock Grid.Row="3" Text="Channels" VerticalAlignment="Center" />
+            <ComboBox Grid.Row="3" Grid.Column="1" ItemsSource="{x:Static vm:ConvertAudioViewModel.ChannelChoices}"
+                      SelectedItem="{Binding SelectedChannels}" HorizontalAlignment="Stretch">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:OptionalNumber">
+                        <TextBlock Text="{Binding Label}" />
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
+
+            <TextBlock Grid.Row="4" Text="At once" VerticalAlignment="Center" />
+            <StackPanel Grid.Row="4" Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                <NumericUpDown Value="{Binding Parallel}" Minimum="1" Maximum="{Binding ParallelLimit}" Increment="1"
+                               FormatString="0" ParsingNumberStyle="Integer" Width="120" />
+                <TextBlock Text="files convert in parallel" Classes="dim" VerticalAlignment="Center" />
+            </StackPanel>
+        </Grid>
+
+        <TextBlock Text="{Binding FormatHint}" Classes="dim" TextWrapping="Wrap" FontSize="12" />
+
+        <StackPanel Spacing="6">
+            <TextBlock Text="Save to" />
+            <RadioButton GroupName="ConvertOutput" Content="Next to each original file" IsChecked="{Binding NextToSource}" />
+            <Grid ColumnDefinitions="Auto,*,Auto">
+                <RadioButton GroupName="ConvertOutput" Content="Folder:" IsChecked="{Binding UsesFolder}" />
+                <TextBox Grid.Column="1" Text="{Binding OutputFolder}" Margin="8,0,4,0" IsEnabled="{Binding UsesFolder}"
+                         PlaceholderText="Choose a folder…" />
+                <Button Grid.Column="2" Classes="tool" Content="Choose…" Command="{Binding ChooseFolderCommand}" />
+            </Grid>
+            <TextBlock Text="Existing files are never replaced: “-2”, “-3”… are added to the name." Classes="dim" FontSize="12"
+                       TextWrapping="Wrap" />
+        </StackPanel>
+
+        <Grid ColumnDefinitions="*,Auto" Margin="0,4,0,0">
+            <TextBlock Text="{Binding Summary}" Classes="dim" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                       FontSize="12" Margin="0,0,12,0" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                <Button Content="Cancel" Command="{Binding CancelCommand}" IsCancel="True" MinWidth="90" />
+                <Button Content="Convert" Command="{Binding ConvertCommand}" Classes="accent convert" IsDefault="True" MinWidth="90" />
+            </StackPanel>
+        </Grid>
+    </StackPanel>
+</Window>

@@ -9,6 +9,7 @@ using CommunityToolkit.Mvvm.Input;
 using ManeFfmpeg.UI.Controls;
 using ManeFfmpeg.UI.Services;
 using ManeFfmpeg.UI.ViewModels;
+using ManeFfmpeg.Core.Ffmpeg;
 using ManeFfmpeg.Core.Model;
 using ManeFfmpeg.Core.Persistence;
 using ManeFfmpeg.Core.Platforms;
@@ -765,6 +766,8 @@ public partial class MainWindow : Window, IMainWindowView
     }
 
     public Task<int> AskAsync(string title, string message, params string[] buttons) => Dialogs.AskAsync(this, title, message, buttons);
+
+    public Task<AudioConversionOptions?> AskAudioConversionAsync(ConvertAudioViewModel dialog) => new ConvertAudioWindow(dialog).ShowAsync(this);
 
     public void ShowPresets() => new PresetsWindow().ShowDialog(this);
 

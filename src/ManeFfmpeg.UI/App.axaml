@@ -82,6 +82,10 @@
             <SolidColorBrush x:Key="SaveAudioBrush" Color="#2E9A57" />
             <SolidColorBrush x:Key="SaveAudioPointerOverBrush" Color="#36AD63" />
             <SolidColorBrush x:Key="SaveAudioPressedBrush" Color="#27824A" />
+            <!-- The export button while it converts the Audio tab's files, and the dialog's and files' matching purple. -->
+            <SolidColorBrush x:Key="ConvertAudioBrush" Color="#8B5CF6" />
+            <SolidColorBrush x:Key="ConvertAudioPointerOverBrush" Color="#9B72F8" />
+            <SolidColorBrush x:Key="ConvertAudioPressedBrush" Color="#7444E0" />
         </ResourceDictionary>
     </Application.Resources>
 
@@ -234,7 +238,7 @@
         <Style Selector="Button.export-mode">
             <Setter Property="CornerRadius" Value="0,4,4,0" />
         </Style>
-        <Style Selector="Button.export-main.audio TextBlock.video-label, Button.export-main:not(.audio) TextBlock.audio-label">
+        <Style Selector="Button.export-main:not(.video) TextBlock.video-label, Button.export-main:not(.audio) TextBlock.audio-label, Button.export-main:not(.convert) TextBlock.convert-label">
             <Setter Property="Opacity" Value="0" />
         </Style>
         <Style Selector="Button.accent.audio /template/ ContentPresenter#PART_ContentPresenter">
@@ -251,6 +255,24 @@
             <Setter Property="Background" Value="{StaticResource SaveAudioPressedBrush}" />
             <Setter Property="BorderBrush" Value="{StaticResource SaveAudioPressedBrush}" />
             <Setter Property="Foreground" Value="White" />
+        </Style>
+        <Style Selector="Button.accent.convert /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource ConvertAudioBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource ConvertAudioBrush}" />
+            <Setter Property="Foreground" Value="White" />
+        </Style>
+        <Style Selector="Button.accent.convert:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource ConvertAudioPointerOverBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource ConvertAudioPointerOverBrush}" />
+            <Setter Property="Foreground" Value="White" />
+        </Style>
+        <Style Selector="Button.accent.convert:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource ConvertAudioPressedBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource ConvertAudioPressedBrush}" />
+            <Setter Property="Foreground" Value="White" />
+        </Style>
+        <Style Selector="ProgressBar.convert">
+            <Setter Property="Foreground" Value="{StaticResource ConvertAudioBrush}" />
         </Style>
         <!-- A link in a message box: no box behind it on hover or press either. -->
         <Style Selector="Button.link:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.link:pressed /template/ ContentPresenter#PART_ContentPresenter">

@@ -1,6 +1,7 @@
 using System.Globalization;
 using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
+using ManeFfmpeg.Core.Ffmpeg;
 using ManeFfmpeg.Core.Media;
 using ManeFfmpeg.Core.Model;
 
@@ -46,7 +47,7 @@ public sealed partial class SourceItemViewModel(SourceMedia source, int colorInd
     public partial MediaInfo? Info { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(StatusText), nameof(IsProblem))]
+    [NotifyPropertyChangedFor(nameof(StatusText), nameof(IsProblem), nameof(ConvertText))]
     public partial SourceStatus Status { get; set; } = SourceStatus.Analyzing;
 
     [ObservableProperty]
@@ -90,6 +91,60 @@ public sealed partial class SourceItemViewModel(SourceMedia source, int colorInd
         Info?.AudioStreams.Select((a, i) => $"#{i + 1} {a.Describe()}").ToList() ?? [];
 
     public bool HasAudioChoice => Info is { AudioStreams.Length: > 1 };
+
+    // ---- Convert audio: this file's conversion, shown on its row while the export button converts audio ----
+
+    /// <summary>Where this file's conversion is; null before one was started.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ConvertText), nameof(IsConversionFinished), nameof(IsConversionFailed), nameof(IsConversionDone),
+        nameof(ShowConvertBar))]
+    public partial AudioConversionState? ConvertState { get; private set; }
+
+    /// <summary>How far the conversion got, 0 to 100.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ConvertText))]
+    public partial double ConvertProgress { get; private set; }
+
+    /// <summary>The converted file, once it's being written.</summary>
+    public string? ConvertOutput { get; private set; }
+
+    private string? _convertMessage;
+
+    public bool IsConversionFinished => ConvertState is AudioConversionState.Succeeded or AudioConversionState.Failed or AudioConversionState.Cancelled;
+
+    public bool IsConversionFailed => ConvertState == AudioConversionState.Failed;
+
+    public bool IsConversionDone => ConvertState == AudioConversionState.Succeeded;
+
+    public bool ShowConvertBar => ConvertState is AudioConversionState.Queued or AudioConversionState.Running or AudioConversionState.Succeeded;
+
+    public string ConvertText => ConvertState switch
+    {
+        null => IsProblem ? "Can't be converted" : Status == SourceStatus.Analyzing ? "" : "Ready to convert",
+        AudioConversionState.Queued => "Waiting…",
+        AudioConversionState.Running => string.Create(CultureInfo.InvariantCulture, $"Converting… {ConvertProgress:0}%"),
+        AudioConversionState.Succeeded => $"✓ {System.IO.Path.GetFileName(ConvertOutput)}",
+        AudioConversionState.Failed => $"Failed: {_convertMessage}",
+        _ => "Cancelled",
+    };
+
+    public void ApplyConversion(AudioConversionUpdate update)
+    {
+        _convertMessage = update.Message;
+        if (update.Output is not null)
+            ConvertOutput = update.Output;
+        ConvertProgress = update.State == AudioConversionState.Succeeded ? 100 : update.Fraction * 100;
+        ConvertState = update.State;
+        OnPropertyChanged(nameof(ConvertText));
+    }
+
+    public void ClearConversion()
+    {
+        _convertMessage = null;
+        ConvertOutput = null;
+        ConvertProgress = 0;
+        ConvertState = null;
+    }
 
     /// <summary>Raised when the user picks another audio stream in the bin.</summary>
     public event Action<SourceItemViewModel, int>? AudioStreamChosen;

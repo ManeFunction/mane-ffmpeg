@@ -1,0 +1,159 @@
+using ManeFfmpeg.Core.Ffmpeg;
+
+namespace ManeFfmpeg.Core.Tests;
+
+public class AudioConversionTests(FfmpegFixture media) : IClassFixture<FfmpegFixture>
+{
+    private static AudioConversionOptions Options(string formatId, int quality = -1, int? rate = null, int? channels = null,
+        string? folder = null, int parallel = 3)
+    {
+        var format = AudioConversion.Find(formatId)!;
+        return new AudioConversionOptions(format, format.Qualities[quality < 0 ? format.DefaultQuality : quality], rate, channels, folder, parallel);
+    }
+
+    [Fact]
+    public void EveryFormatHasQualitiesAndAKnownDefault()
+    {
+        Assert.Equal(AudioConversion.Formats.Count, AudioConversion.Formats.Select(f => f.Id).Distinct().Count());
+        foreach (var format in AudioConversion.Formats)
+        {
+            Assert.NotEmpty(format.Qualities);
+            Assert.InRange(format.DefaultQuality, 0, format.Qualities.Count - 1);
+        }
+        foreach (var id in new[] { "flac", "mp3", "vorbis", "wav" })
+            Assert.NotNull(AudioConversion.Find(id));
+    }
+
+    [Fact]
+    public void ArgumentsMapTheChosenStreamAndApplyTheOptions()
+    {
+        var input = new AudioConversionInput("a", "/music/in.flac", 2, TimeSpan.FromSeconds(10));
+        var args = AudioConversion.Arguments(input, Options("mp3", rate: 44100, channels: 2), "/music/in.mp3");
+        var text = string.Join(' ', args);
+        Assert.Contains("-i /music/in.flac -map 0:2", text);
+        Assert.Contains("-c:a libmp3lame -q:a 2", text);
+        Assert.Contains("-ar 44100 -ac 2", text);
+        Assert.Equal("/music/in.mp3", args[^1]);
+    }
+
+    [Fact]
+    public void PcmBitDepthPicksTheEncoder()
+    {
+        var input = new AudioConversionInput("a", "/music/in.mp3", 0, TimeSpan.FromSeconds(1));
+        var args = AudioConversion.Arguments(input, Options("wav", quality: 1), "/music/in.wav");
+        Assert.Contains("pcm_s24le", args);
+        Assert.DoesNotContain("-ar", args);
+    }
+
+    [Fact]
+    public void ParsesAudioEncodersOnly()
+    {
+        const string text = """
+            Encoders:
+             V..... = Video
+             A..... = Audio
+             ------
+             V....D libx264              libx264 H.264
+             A....D flac                 FLAC (Free Lossless Audio Codec)
+             A..X.D vorbis               Vorbis
+            """;
+        var encoders = AudioConversion.ParseAudioEncoders(text);
+        Assert.Equal(["flac", "vorbis"], encoders.Order());
+    }
+
+    [Fact]
+    public void OutputNeverReplacesAFile()
+    {
+        var dir = Directory.CreateTempSubdirectory("mane-convert").FullName;
+        try
+        {
+            var source = Path.Combine(dir, "song.wav");
+            File.WriteAllText(source, "");
+            File.WriteAllText(Path.Combine(dir, "song.flac"), "");
+            Assert.Equal(Path.Combine(dir, "song-2.flac"), AudioConversion.OutputPathFor(source, Options("flac")));
+            Assert.Equal(Path.Combine(dir, "out", "song.flac"), AudioConversion.OutputPathFor(source, Options("flac", folder: Path.Combine(dir, "out"))));
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+
+    [FfmpegFact]
+    public async Task ConvertsSeveralFilesAtOnce()
+    {
+        var tools = FfmpegFixture.Tools!;
+        var info = await new Ffprobe(tools).ProbeAsync(media.Tone);
+        var output = Path.Combine(media.Directory, "converted-" + Guid.NewGuid().ToString("N")[..6]);
+        // The same file three times: each gets its own name, never one another's.
+        var inputs = Enumerable.Range(0, 3)
+            .Select(i => new AudioConversionInput($"f{i}", media.Tone, info.AudioStreams[0].Index, info.Duration)).ToList();
+        var updates = new List<AudioConversionUpdate>();
+        using var session = new ExportSession("Converting", "Test", _ => new MemoryStream());
+        var report = await AudioConversion.ConvertAsync(inputs, Options("flac", folder: output), tools, session,
+            new SyncProgress(u => { lock (updates) updates.Add(u); }));
+
+        Assert.Empty(report.Failures);
+        Assert.Equal(3, report.Outputs.Count);
+        Assert.Equal(3, report.Outputs.Distinct().Count());
+        foreach (var file in report.Outputs)
+        {
+            var converted = await new Ffprobe(tools).ProbeAsync(file);
+            Assert.Equal("flac", converted.AudioStreams[0].Codec);
+            Assert.InRange(converted.Duration.TotalSeconds, 2.9, 3.1);
+        }
+        lock (updates)
+        {
+            foreach (var input in inputs)
+                Assert.Equal(AudioConversionState.Succeeded, updates.Last(u => u.Id == input.Id).State);
+        }
+    }
+
+    [FfmpegFact]
+    public async Task AFailedFileDoesntStopTheOthers()
+    {
+        var tools = FfmpegFixture.Tools!;
+        var info = await new Ffprobe(tools).ProbeAsync(media.Tone);
+        var output = Path.Combine(media.Directory, "converted-" + Guid.NewGuid().ToString("N")[..6]);
+        var inputs = new[]
+        {
+            new AudioConversionInput("good", media.Tone, info.AudioStreams[0].Index, info.Duration),
+            new AudioConversionInput("bad", Path.Combine(media.Directory, "missing.wav"), 0, info.Duration),
+        };
+        using var session = new ExportSession("Converting", "Test", _ => new MemoryStream());
+        var report = await AudioConversion.ConvertAsync(inputs, Options("mp3", folder: output), tools, session, null);
+
+        Assert.Single(report.Outputs);
+        Assert.Single(report.Failures);
+        Assert.StartsWith("missing.wav:", report.Failures[0]);
+        Assert.False(File.Exists(Path.Combine(output, "missing.mp3")));
+    }
+
+    /// <summary>Every format and quality the dialog offers really converts (with the encoders this ffmpeg has).</summary>
+    [FfmpegFact]
+    public async Task EveryFormatAndQualityConverts()
+    {
+        var tools = FfmpegFixture.Tools!;
+        var encoders = await AudioConversion.AudioEncodersAsync(tools);
+        var info = await new Ffprobe(tools).ProbeAsync(media.Tone);
+        var output = Path.Combine(media.Directory, "every-" + Guid.NewGuid().ToString("N")[..6]);
+        var failures = new List<string>();
+        foreach (var format in AudioConversion.Formats)
+        for (var q = 0; q < format.Qualities.Count; q++)
+        {
+            if (!encoders.Contains(format.Qualities[q].Encoder))
+                continue;
+            var options = Options(format.Id, q, folder: output, rate: format.SampleRates?.Contains(48000) == false ? null : 48000, channels: 1);
+            using var session = new ExportSession("Converting", "Test", _ => new MemoryStream());
+            var report = await AudioConversion.ConvertAsync(
+                [new AudioConversionInput($"{format.Id}{q}", media.Tone, info.AudioStreams[0].Index, info.Duration)], options, tools, session, null);
+            failures.AddRange(report.Failures.Select(f => $"{format.Id} / {format.Qualities[q].Label}: {f}"));
+        }
+        Assert.Empty(failures);
+    }
+
+    private sealed class SyncProgress(Action<AudioConversionUpdate> report) : IProgress<AudioConversionUpdate>
+    {
+        public void Report(AudioConversionUpdate value) => report(value);
+    }
+}

@@ -64,8 +64,29 @@ public sealed partial class ExportViewModel : ViewModelBase, IDisposable
 
     /// <summary>The export button saves the timeline's audio alone (and turns green) instead of exporting the video.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Kind), nameof(OutputExtensionHint))]
+    [NotifyPropertyChangedFor(nameof(Kind), nameof(OutputExtensionHint), nameof(IsVideoButton), nameof(IsAudioButton))]
     public partial bool IsAudioMode { get; set; }
+
+    /// <summary>
+    /// The export button converts every file on the Audio tab (and turns purple) instead of exporting the timeline.
+    /// The preset and output path aren't used then: the Convert audio dialog asks for the format and folder.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsVideoButton), nameof(IsAudioButton), nameof(UsesPresets), nameof(OutputDisplay))]
+    public partial bool IsConvertMode { get; set; }
+
+    /// <summary>The button exports the video (blue).</summary>
+    public bool IsVideoButton => !IsAudioMode && !IsConvertMode;
+
+    /// <summary>The button extracts the timeline's audio (green).</summary>
+    public bool IsAudioButton => IsAudioMode && !IsConvertMode;
+
+    /// <summary>The preset and output path can be changed: not while exporting, and not used for converting audio.</summary>
+    public bool UsesPresets => IsIdle && !IsConvertMode;
+
+    /// <summary>The Audio tab's files are being converted; the project is read-only meanwhile.</summary>
+    [ObservableProperty]
+    public partial bool IsConvertingAudio { get; private set; }
 
     public PresetKind Kind => IsAudioMode ? PresetKind.Audio : PresetKind.Video;
 
@@ -79,8 +100,9 @@ public sealed partial class ExportViewModel : ViewModelBase, IDisposable
     public partial string? OutputPath { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsIdle))]
-    [NotifyCanExecuteChangedFor(nameof(ExportCommand), nameof(CancelExportCommand), nameof(PauseExportCommand), nameof(UseVideoModeCommand), nameof(UseAudioModeCommand))]
+    [NotifyPropertyChangedFor(nameof(IsIdle), nameof(UsesPresets))]
+    [NotifyCanExecuteChangedFor(nameof(ExportCommand), nameof(CancelExportCommand), nameof(PauseExportCommand), nameof(UseVideoModeCommand),
+        nameof(UseAudioModeCommand), nameof(UseConvertModeCommand))]
     public partial bool IsExporting { get; private set; }
 
     [ObservableProperty]
@@ -115,7 +137,7 @@ public sealed partial class ExportViewModel : ViewModelBase, IDisposable
 
     private bool CanPauseExport => IsExporting && !IsExportPaused;
 
-    public string OutputDisplay => OutputPath ?? (DefaultOutputPath() is { } p ? $"{p}  (automatic)" : "Choose where to save…");
+    public string OutputDisplay => IsConvertMode ? "Chosen when converting" : OutputPath ?? (DefaultOutputPath() is { } p ? $"{p}  (automatic)" : "Choose where to save…");
 
     public string OutputExtensionHint => SelectedPreset is { Extension.Length: > 0 } p ? $".{p.Extension}"
         : IsAudioMode ? "by audio codec" : "same as source";
@@ -126,6 +148,7 @@ public sealed partial class ExportViewModel : ViewModelBase, IDisposable
         _planTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(400), DispatcherPriority.Background, OnPlanTimer);
         ReloadPresets();
         IsAudioMode = _app.Settings.Current.ExtractAudioMode;
+        IsConvertMode = _app.Settings.Current.ConvertAudioMode;
         _app.Presets.Changed += OnPresetsChanged;
         owner.StateChanged += (_, _) => InvalidatePlanPreview();
         owner.Catalog.Changed += _ => InvalidatePlanPreview();
@@ -215,11 +238,40 @@ public sealed partial class ExportViewModel : ViewModelBase, IDisposable
         InvalidatePlanPreview();
     }
 
-    [RelayCommand(CanExecute = nameof(IsIdle))]
-    private void UseVideoMode() => IsAudioMode = false;
+    partial void OnIsConvertModeChanged(bool value)
+    {
+        if (_app.Settings.Current.ConvertAudioMode != value)
+            _app.Settings.Update(s => s with { ConvertAudioMode = value });
+        ExportStatus = null;
+        CanReveal = false;
+        ExportLog = null;
+        if (!value)
+        {
+            foreach (var file in _owner.AudioFiles)
+                file.ClearConversion();
+        }
+        _owner.OnConvertModeChanged(value);
+        InvalidatePlanPreview();
+    }
+
+    partial void OnIsConvertingAudioChanged(bool value) => _owner.OnConvertingAudioChanged();
 
     [RelayCommand(CanExecute = nameof(IsIdle))]
-    private void UseAudioMode() => IsAudioMode = true;
+    private void UseVideoMode()
+    {
+        IsConvertMode = false;
+        IsAudioMode = false;
+    }
+
+    [RelayCommand(CanExecute = nameof(IsIdle))]
+    private void UseAudioMode()
+    {
+        IsConvertMode = false;
+        IsAudioMode = true;
+    }
+
+    [RelayCommand(CanExecute = nameof(IsIdle))]
+    private void UseConvertMode() => IsConvertMode = true;
 
     partial void OnSelectedPresetChanged(Preset? value)
     {
@@ -314,6 +366,11 @@ public sealed partial class ExportViewModel : ViewModelBase, IDisposable
             CommandPreview = _app.ToolsError;
             return;
         }
+        if (IsConvertMode)
+        {
+            CommandPreview = ConvertCommandPreview(tools);
+            return;
+        }
         try
         {
             var plan = await PlanAsync(OutputPath ?? DefaultOutputPath() ?? "out.mp4", Path.Combine(AppPaths.TempDirectory, "preview"),
@@ -380,6 +437,11 @@ public sealed partial class ExportViewModel : ViewModelBase, IDisposable
         if (_app.Tools is not { } tools)
         {
             ShowExportResult(_app.ToolsError ?? "ffmpeg not found", failed: true);
+            return;
+        }
+        if (IsConvertMode)
+        {
+            await ConvertAudioAsync(tools);
             return;
         }
         var output = OutputPath ?? DefaultOutputPath();
@@ -451,6 +513,141 @@ public sealed partial class ExportViewModel : ViewModelBase, IDisposable
         }
     }
 
+    // ---- Convert audio ---------------------------------------------------------------------------------
+
+    /// <summary>The file's audio to convert (its chosen stream), or null while it can't be read.</summary>
+    private static AudioConversionInput? ConversionInput(SourceItemViewModel file) =>
+        !file.IsProblem && file.Info is { } info && info.Audio(file.Source.AudioStreamIndex) is { } stream
+            ? new AudioConversionInput(file.Id, file.Path, stream.Index, info.Duration)
+            : null;
+
+    /// <summary>The options Convert audio was last confirmed with, or null before the first conversion.</summary>
+    private AudioConversionOptions? LastConversionOptions()
+    {
+        if (_app.Settings.Current.LastAudioConversion is not { } last || AudioConversion.Find(last.FormatId) is not { } format)
+            return null;
+        var quality = format.Qualities.FirstOrDefault(q => q.Label == last.Quality) ?? format.Qualities[format.DefaultQuality];
+        return new AudioConversionOptions(format, quality, last.SampleRate, last.Channels, last.OutputFolder, Math.Max(1, last.Parallel));
+    }
+
+    private string ConvertCommandPreview(FfmpegTools tools)
+    {
+        if (LastConversionOptions() is not { } options)
+            return "Each audio file is converted with its own ffmpeg command, using the options chosen in the Convert audio dialog.";
+        var inputs = _owner.AudioFiles.Select(ConversionInput).OfType<AudioConversionInput>().ToList();
+        if (inputs.Count == 0)
+            return "Add audio files to the Audio tab to convert them.";
+        var platform = Platform.Current;
+        var commands = inputs.Select(i => platform.CommandLinePrefix + platform.QuoteCommandArgument(tools.Ffmpeg) + " " +
+            string.Join(' ', AudioConversion.Arguments(i, options, AudioConversion.OutputPathFor(i.Path, options)).Select(platform.QuoteCommandArgument)));
+        return $"# With the last options ({options.Format.Name}, {options.Quality.Label}), {options.Parallel} at once:\n\n" +
+            string.Join("\n\n", commands);
+    }
+
+    private async Task ConvertAudioAsync(FfmpegTools tools)
+    {
+        var files = _owner.AudioFiles.ToList();
+        if (files.Count == 0)
+        {
+            ShowExportResult("Add audio files to the Audio tab first.", failed: true);
+            return;
+        }
+        var inputs = files.Select(f => (File: f, Input: ConversionInput(f))).ToList();
+        var ready = inputs.Where(i => i.Input is not null).ToList();
+        if (ready.Count == 0)
+        {
+            ShowExportResult(files.Any(f => f.Status == SourceStatus.Analyzing)
+                ? "The audio files are still being analyzed; try again in a moment."
+                : "None of the audio files can be read.", failed: true);
+            return;
+        }
+        if (View is null)
+            return;
+        var encoders = await AudioConversion.AudioEncodersAsync(tools);
+        var dialog = new ConvertAudioViewModel(ready.Count, encoders, _app.Settings, Path.GetDirectoryName(ready[0].File.Path));
+        if (await View.AskAudioConversionAsync(dialog) is not { } options)
+            return;
+
+        foreach (var (file, input) in inputs)
+        {
+            file.ClearConversion();
+            if (input is null)
+                file.ApplyConversion(new AudioConversionUpdate(file.Id, AudioConversionState.Failed, 0, null, "can't be read"));
+        }
+        var byId = ready.ToDictionary(r => r.File.Id, r => r.File);
+        var fractions = new Dictionary<string, double>();
+        var finished = 0;
+
+        IsExporting = true;
+        IsConvertingAudio = true;
+        ExportFailed = false;
+        CanReveal = false;
+        ExportLog = null;
+        ExportStatus = null;
+        ExportProgress = 0;
+        ShowConvertProgress(0, ready.Count);
+        var count = ready.Count;
+        var session = _session = new ExportSession($"Converting {count} audio file{(count == 1 ? "" : "s")}", "Convert audio");
+        try
+        {
+            var progress = new Progress<AudioConversionUpdate>(u =>
+            {
+                if (!byId.TryGetValue(u.Id, out var file))
+                    return;
+                var wasDone = file.IsConversionFinished;
+                file.ApplyConversion(u);
+                if (!wasDone && file.IsConversionFinished)
+                    finished++;
+                fractions[u.Id] = file.IsConversionFinished ? 1 : u.Fraction;
+                ExportProgress = fractions.Values.Sum() / count * 100;
+                ShowConvertProgress(finished, count);
+            });
+            var report = await AudioConversion.ConvertAsync([.. ready.Select(r => r.Input!)], options, tools, session, progress);
+            _lastOutputPath = report.Outputs.FirstOrDefault();
+            CanReveal = _lastOutputPath is not null;
+            var took = ExportText.Duration(report.Elapsed);
+            var saved = $"{report.Outputs.Count} of {count} file{(count == 1 ? "" : "s")}";
+            if (report.Failures.Count > 0)
+            {
+                ShowExportResult($"Converted {saved}; {report.Failures.Count} failed (see below).", failed: true);
+                ExportLog = string.Join("\n", report.Failures);
+                await _app.NotifyAsync("Audio conversion finished with errors", $"Converted {saved}.");
+            }
+            else if (report.Cancelled > 0)
+            {
+                ShowExportResult($"Conversion cancelled: converted {saved}.", failed: false);
+            }
+            else
+            {
+                ShowExportResult($"✓ Converted {saved} to {options.Format.Name} in {took}", failed: false);
+                await _app.NotifyAsync("Audio converted", $"{report.Outputs.Count} file{(report.Outputs.Count == 1 ? " is" : "s are")} ready ({took}).");
+            }
+        }
+        catch (Exception ex)
+        {
+            ShowExportResult($"Converting failed: {ex.Message}", failed: true);
+            ExportLog = ex.ToString();
+        }
+        finally
+        {
+            IsExporting = false;
+            IsExportPaused = false;
+            IsConvertingAudio = false;
+            session.Dispose();
+            _session = null;
+            InvalidatePlanPreview();
+        }
+    }
+
+    private int _convertFinished, _convertCount;
+
+    private void ShowConvertProgress(int finished, int count)
+    {
+        _convertFinished = finished;
+        _convertCount = count;
+        ExportProgressText = $"{finished} of {count} converted{(IsExportPaused ? " · paused" : "")}";
+    }
+
     private void ShowPreparing(string status)
     {
         _preparing = status;
@@ -464,7 +661,14 @@ public sealed partial class ExportViewModel : ViewModelBase, IDisposable
         ShowProgressText();
     }
 
-    private void ShowProgressText() => ExportProgressText = ExportText.Progress(_progress, IsExportPaused, _preparing);
+    private void ShowProgressText()
+    {
+        if (IsConvertingAudio)
+            ShowConvertProgress(_convertFinished, _convertCount);
+        else
+            ExportProgressText = ExportText.Progress(_progress, IsExportPaused, _preparing);
+    }
+
 
     private void ShowExportResult(string message, bool failed)
     {
