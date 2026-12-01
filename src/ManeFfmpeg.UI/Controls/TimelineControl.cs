@@ -556,7 +556,8 @@ public sealed class TimelineControl : Control
         var p = e.GetPosition(this);
         if (!vm.Gestures.IsActive)
         {
-            Cursor = p.X < Header ? Cursor.Default : HitTest(vm, p).Zone switch
+            // Read-only (a tool is running): clips can only be clicked to select them, so nothing shows a drag cursor.
+            Cursor = p.X < Header || vm.IsReadOnly ? Cursor.Default : HitTest(vm, p).Zone switch
             {
                 TimelineZone.TrimIn or TimelineZone.TrimOut or TimelineZone.TrackTrimIn or TimelineZone.TrackTrimOut => ResizeCursor,
                 TimelineZone.Audio => SlipCursor,

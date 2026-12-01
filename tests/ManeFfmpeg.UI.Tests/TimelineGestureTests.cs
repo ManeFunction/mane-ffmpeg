@@ -54,6 +54,7 @@ public class TimelineGestureTests
         public ImmutableList<TrackClip> Track => TrackHistory.Current;
         public void PreviewTrack(ImmutableList<TrackClip> track) => TrackHistory.ReplaceCurrent(track);
         public TimeSpan? FileEnd(TrackClip clip) => S(60);
+        public bool IsReadOnly { get; set; }
     }
 
     private static Clip C(string id, double inS, double outS) =>
@@ -457,5 +458,41 @@ public class TimelineGestureTests
         var (zoom, scroll) = TimelineLayout.FitRange(1000, S(5), S(5.1), 0.02, 1200);
         Assert.Equal(1200, zoom);
         Assert.Equal(5.05 - 1000.0 / 1200 / 2, scroll, 6);
+    }
+
+    [Fact]
+    public void A_read_only_timeline_selects_and_scrubs_but_never_edits()
+    {
+        var host = new Host(ThreeClips().Timeline) { IsReadOnly = true, TrackHistory = new([T("t", 30, 0, 5)]) };
+        var gestures = new TimelineGestures(host);
+        var timeline = host.Timeline;
+
+        // Drags that would reorder, trim or slip only select the pressed clip on release.
+        foreach (var zone in new[] { TimelineZone.Clip, TimelineZone.TrimIn, TimelineZone.TrimOut, TimelineZone.Audio })
+        {
+            gestures.Press(new TimelineHit(zone, S(10.5), "b"), command: false, shift: false);
+            gestures.Move(S(15), shift: false);
+            Assert.False(gestures.IsReordering);
+            gestures.Release();
+            Assert.Equal(["b"], host.Selection);
+        }
+        foreach (var zone in new[] { TimelineZone.TrackClip, TimelineZone.TrackTrimIn, TimelineZone.TrackTrimOut })
+        {
+            gestures.Press(new TimelineHit(zone, S(31), "t"), command: false, shift: false);
+            gestures.Move(S(33), shift: false);
+            gestures.Release();
+            Assert.Equal(["t"], host.Selection);
+        }
+        Assert.Same(timeline, host.Timeline);
+        Assert.False(host.History.CanUndo);
+        Assert.False(host.TrackHistory.CanUndo);
+        Assert.Equal(TimeSpan.Zero, host.AudioDrag);
+
+        // The ruler still seeks and scrubs.
+        gestures.Press(new TimelineHit(TimelineZone.Ruler, S(3), null), command: false, shift: false);
+        gestures.Move(S(4), shift: false);
+        gestures.Release();
+        Assert.Equal([(S(3), true), (S(4), true)], host.Seeks);
+        Assert.True(host.ScrubEnded);
     }
 }

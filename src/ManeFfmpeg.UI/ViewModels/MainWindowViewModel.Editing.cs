@@ -194,6 +194,8 @@ public sealed partial class MainWindowViewModel
     /// <summary>Plays audio file <paramref name="fileId"/> instead of the clip's sound (an audio file dropped on it).</summary>
     public void ReplaceClipAudio(string clipId, string fileId)
     {
+        if (!EnsureEditable())
+            return;
         var next = ProjectEditor.ReplaceClipAudio(State, clipId, fileId);
         if (ReferenceEquals(next, State))
             return;
@@ -205,7 +207,7 @@ public sealed partial class MainWindowViewModel
     private string ReplacedMessage(string fileId) =>
         $"{State.AudioFile(fileId)?.DisplayName} replaces the clip's sound. Drag its audio row to move it; Selection has Loop audio.";
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(IsTimelineEditable))]
     private void RestoreOriginalAudio() => CommitTimeline(t => TimelineEditor.RestoreOriginalAudio(t, TargetClips()));
 
     // ---- Volume -----------------------------------------------------------------------------------
@@ -224,6 +226,11 @@ public sealed partial class MainWindowViewModel
         get => Math.Round((Timeline.SelectedTrack is { } whole ? State.TrackVolume(whole) : PrimaryTrackClip?.Volume ?? PrimaryClip?.Volume ?? 1) * 100);
         set
         {
+            if (!EnsureEditable())
+            {
+                OnVolumeChanged();
+                return;
+            }
             var gain = Gain.Clamp(value / 100);
             var next = ProjectEditor.SetVolume(State, Timeline.Selected, gain);
             // A slider drag previews every step and records one undo step when it ends.
@@ -247,17 +254,21 @@ public sealed partial class MainWindowViewModel
     /// <summary>The volume slider's thumb was grabbed: changes until <see cref="EndVolumeDrag"/> are one undo step.</summary>
     public void BeginVolumeDrag()
     {
+        if (IsTimelineLocked)
+            return;
         History.BeginGesture();
         _volumeDragging = true;
     }
 
     public void EndVolumeDrag()
     {
+        if (!_volumeDragging)
+            return;
         _volumeDragging = false;
         History.EndGesture();
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(IsTimelineEditable))]
     private void ResetVolume() => Commit(ProjectEditor.SetVolume(State, Timeline.Selected, 1));
 
     public string VolumeTip => Timeline.SelectedTrack is { } whole
@@ -268,9 +279,11 @@ public sealed partial class MainWindowViewModel
         ? "Use this volume everywhere this audio file plays"
         : "Use this volume for all clips of this video";
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(IsTimelineEditable))]
     private void ApplyVolumeToAll()
     {
+        if (!EnsureEditable())
+            return;
         // An audio file's volume goes to every place it plays (A1 replacements and A2); a video's own sound only to its
         // clips that still play it.
         var (fileId, gain) = PrimaryTrackClip is { } track ? (track.FileId, track.Volume)
@@ -310,6 +323,8 @@ public sealed partial class MainWindowViewModel
     /// <summary>Puts audio file <paramref name="fileId"/> on A2 at <paramref name="start"/> (an audio file dragged there).</summary>
     public void AddToTrack(string fileId, TimeSpan start)
     {
+        if (!EnsureEditable())
+            return;
         if (TrackLength(fileId) is not { } length)
         {
             StatusMessage = $"{State.AudioFile(fileId)?.DisplayName} is still being analyzed; drop it again in a moment.";
@@ -358,10 +373,10 @@ public sealed partial class MainWindowViewModel
 
     // ---- Edits ------------------------------------------------------------------------------------
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(IsTimelineEditable))]
     private void Split()
     {
-        if (!HasClips)
+        if (!HasClips || !EnsureEditable())
             return;
         if (ProjectEditor.Split(State, Timeline.Selected, Timeline.Playhead, GridOf) is not { } split)
         {
@@ -377,9 +392,11 @@ public sealed partial class MainWindowViewModel
         StatusMessage = null;
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(IsTimelineEditable))]
     private void DeleteSelection()
     {
+        if (!EnsureEditable())
+            return;
         if (Timeline.Selection.Count == 0)
         {
             StatusMessage = "Select clips to delete.";
@@ -397,16 +414,16 @@ public sealed partial class MainWindowViewModel
 
     private static readonly TimeSpan NudgeStep = TimeSpan.FromMilliseconds(10);
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(IsTimelineEditable))]
     private void NudgeAudioEarlier() => NudgeAudio(-NudgeStep);
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(IsTimelineEditable))]
     private void NudgeAudioLater() => NudgeAudio(NudgeStep);
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(IsTimelineEditable))]
     private void NudgeAudioFrameEarlier() => NudgeAudioFrames(-1);
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(IsTimelineEditable))]
     private void NudgeAudioFrameLater() => NudgeAudioFrames(1);
 
     /// <summary>Slips the audio of the selected clips (or the clip under the playhead) by <paramref name="delta"/>.</summary>
@@ -421,14 +438,14 @@ public sealed partial class MainWindowViewModel
         CommitTimeline(t => TimelineEditor.NudgeAudioOffset(t, targets, frame * frames));
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(IsTimelineEditable))]
     private void ResetAudioOffset() =>
         CommitTimeline(t => TimelineEditor.SetAudioOffset(t, TargetClips(), TimeSpan.Zero));
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(IsTimelineEditable))]
     private void ApplyOffsetToSource()
     {
-        if (PrimaryClip is not { } clip)
+        if (PrimaryClip is not { } clip || !EnsureEditable())
             return;
         if (clip.ReplacedAudio is { } r)
         {

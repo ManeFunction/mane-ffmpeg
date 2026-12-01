@@ -32,7 +32,7 @@ public sealed partial class MainWindowViewModel
         ? string.Create(CultureInfo.InvariantCulture, $"Checking audio {DesyncProgress * 100:0}%… ✕")
         : "Repair de-sync";
 
-    public bool RepairDesyncEnabled => HasClips || IsRepairingDesync;
+    public bool RepairDesyncEnabled => IsRepairingDesync || (HasClips && !IsScanningClipping);
 
     public const string RepairDesyncTip =
         "Find places where a video's audio timestamps break (gaps, or audio squeezed in twice, as recorders do after a hiccup) " +
@@ -49,6 +49,8 @@ public sealed partial class MainWindowViewModel
             running.Cancel();
             return;
         }
+        if (IsScanningClipping)
+            return;
         await _app.ToolsLocated;
         if (_app.Tools is not { } tools)
         {
@@ -70,7 +72,7 @@ public sealed partial class MainWindowViewModel
         _desyncScan = cts;
         DesyncProgress = 0;
         IsRepairingDesync = true;
-        StatusMessage = "Checking the audio timestamps…";
+        StatusMessage = "Checking the audio timestamps… The timeline is read-only until it finishes.";
         var reports = new Dictionary<string, AudioBreakReport>();
         try
         {

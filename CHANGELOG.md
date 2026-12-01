@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Changed
 - *Check clipping* moved into the new *Tools* menu next to the timeline's duration. While a check runs, the *Tools*
   button shows its progress, and choosing the check again in the menu cancels it.
+- While a tool runs (*Check clipping* or *Repair de-sync*), the project is read-only. You can't move, trim, split or
+  delete clips, slip audio, change volumes, crop, add or remove files, or undo, so the result always matches the
+  timeline it was made for. You can still play, seek, zoom, and select clips and tracks to see their settings.
+  Only one tool runs at a time; cancel it from the *Tools* menu to edit again.
 - Gray buttons have the same shade everywhere. They used to be see-through, so they looked lighter on panels than in
   dialogs or on the timeline's header. Labels on the timeline's toolbar now share one line (*Tools* and the buttons
   right of it sat a pixel lower than *Split*; on Linux, *Split* itself was taller with its label lower, because its ✂

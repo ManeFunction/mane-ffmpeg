@@ -35,8 +35,8 @@ public sealed partial class MainWindowViewModel
     /// <summary>The timeline shows marks from a scan, so the button clears them.</summary>
     public bool HasClipMarks => ClipMarks.Count > 0;
 
-    /// <summary>Scanning needs clips; clearing stays possible even after every clip is deleted.</summary>
-    public bool ClipScanEnabled => HasClips || HasClipMarks || IsScanningClipping;
+    /// <summary>Scanning needs clips and no de-sync repair running; clearing stays possible even after every clip is deleted.</summary>
+    public bool ClipScanEnabled => IsScanningClipping || HasClipMarks || (HasClips && !IsRepairingDesync);
 
     /// <summary>The marks describe the project as it is now (nothing changed since the scan).</summary>
     public bool ClipMarksCurrent => ReferenceEquals(_clipScanState, State) || Equals(_clipScanState, State);
@@ -77,6 +77,8 @@ public sealed partial class MainWindowViewModel
             StatusMessage = "Clipping marks cleared.";
             return;
         }
+        if (IsRepairingDesync)
+            return;
         await _app.ToolsLocated;
         if (_app.Tools is not { } tools)
         {
@@ -104,7 +106,7 @@ public sealed partial class MainWindowViewModel
         _clipScan = cts;
         ClipScanProgress = 0;
         IsScanningClipping = true;
-        StatusMessage = "Checking the mix for clipping…";
+        StatusMessage = "Checking the mix for clipping… The timeline is read-only until it finishes.";
         var started = DateTime.UtcNow;
         try
         {

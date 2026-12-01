@@ -366,7 +366,7 @@ public partial class MainWindow : Window, IMainWindowView
         e.DragEffects = paths is { Count: > 0 } ? DragDropEffects.Copy : DragDropEffects.None;
         e.Handled = true;
         // Audio files from the file manager over a clip replace its sound when dropped, and over A2 are mixed in: show where.
-        var audio = paths?.FirstOrDefault(LooksLikeAudio);
+        var audio = ViewModel.IsTimelineEditable ? paths?.FirstOrDefault(LooksLikeAudio) : null;
         var target = audio is null ? null : DropAt(e.GetPosition(TimelineView));
         ViewModel.Timeline.ShowAudioDrop(audio is null ? null : target switch
         {
@@ -427,7 +427,8 @@ public partial class MainWindow : Window, IMainWindowView
 
     private void OnAudioListPressed(object? sender, PointerPressedEventArgs e)
     {
-        var left = e.GetCurrentPoint(AudioList).Properties.IsLeftButtonPressed;
+        // While a tool runs the timeline is read-only, so files can't be dragged onto it.
+        var left = e.GetCurrentPoint(AudioList).Properties.IsLeftButtonPressed && ViewModel.IsTimelineEditable;
         ViewModel.AudioDrag.Press(left ? (e.Source as Control)?.DataContext as SourceItemViewModel : null);
         _audioPressPoint = e.GetPosition(this);
     }
@@ -465,11 +466,18 @@ public partial class MainWindow : Window, IMainWindowView
 
     private void OnPreviewSourceClicked(object? sender, RoutedEventArgs e) => ViewModel.Preview.PreviewSourceCommand.Execute(ItemOf(sender));
 
-    private void OnAppendSourceClicked(object? sender, RoutedEventArgs e) => ViewModel.AppendSourceCommand.Execute(ItemOf(sender));
+    private void OnAppendSourceClicked(object? sender, RoutedEventArgs e) => RunEdit(ViewModel.AppendSourceCommand, ItemOf(sender));
 
-    private void OnRelinkSourceClicked(object? sender, RoutedEventArgs e) => ViewModel.RelinkCommand.Execute(ItemOf(sender));
+    private void OnRelinkSourceClicked(object? sender, RoutedEventArgs e) => RunEdit(ViewModel.RelinkCommand, ItemOf(sender));
 
-    private void OnRemoveSourceClicked(object? sender, RoutedEventArgs e) => ViewModel.RemoveSourceCommand.Execute(ItemOf(sender));
+    private void OnRemoveSourceClicked(object? sender, RoutedEventArgs e) => RunEdit(ViewModel.RemoveSourceCommand, ItemOf(sender));
+
+    /// <summary>Runs a context-menu edit, or says why not while a tool keeps the timeline read-only.</summary>
+    private void RunEdit(System.Windows.Input.ICommand command, SourceItemViewModel? item)
+    {
+        if (ViewModel.EnsureEditable())
+            command.Execute(item);
+    }
 
     protected override void OnLoaded(RoutedEventArgs e)
     {

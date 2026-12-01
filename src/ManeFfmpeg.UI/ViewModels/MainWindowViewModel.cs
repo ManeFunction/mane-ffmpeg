@@ -130,7 +130,12 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable, IA
     /// <summary>Shown under the Files panel while files can't be dropped from the file manager (an elevated app on Windows).</summary>
     public string? FileDropBlockedReason { get; } = Platform.Current.FileDropBlockedReason;
 
-    public void Commit(ProjectState next) => History.Commit(next);
+    /// <summary>Records <paramref name="next"/> as an undoable edit; refused (with a status message) while the timeline is locked.</summary>
+    public void Commit(ProjectState next)
+    {
+        if (EnsureEditable())
+            History.Commit(next);
+    }
 
     /// <summary>Commits an edit of the timeline alone.</summary>
     public void CommitTimeline(Func<Timeline, Timeline> edit) => Commit(State with { Timeline = edit(State.Timeline) });
@@ -232,13 +237,21 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable, IA
         Timeline.Invalidate();
     }
 
-    private void OnAudioStreamChosen(SourceItemViewModel item, int index) =>
+    private void OnAudioStreamChosen(SourceItemViewModel item, int index)
+    {
+        if (!EnsureEditable())
+        {
+            // The list goes back to the stream in use (after the picker has finished setting it).
+            Dispatcher.UIThread.Post(() => item.Update(item.Source));
+            return;
+        }
         Commit(State.ReplaceFile(item.Kind, item.Source, item.Source with { AudioStreamIndex = index }));
+    }
 
     /// <summary>Adds files by what they hold: videos as sources, each appended as a whole clip; files with only sound to the Audio tab.</summary>
     public async Task AddMediaAsync(IEnumerable<string> paths)
     {
-        if (await AddProbedAsync(paths, AddRouting.ByContent) is not { } added)
+        if (await AddProbedAsync(paths, AddRouting.ByContent) is not { } added || !EnsureEditable())
             return;
         CommitKeepingFit(added.State);
         ShowAdded(added, replacedClip: null);
@@ -247,7 +260,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable, IA
     /// <summary>Adds every file that has sound to the Audio tab, videos too (their sound can replace a clip's).</summary>
     public async Task AddAudioAsync(IEnumerable<string> paths)
     {
-        if (await AddProbedAsync(paths, AddRouting.AllAsAudio) is not { } added)
+        if (await AddProbedAsync(paths, AddRouting.AllAsAudio) is not { } added || !EnsureEditable())
             return;
         Commit(added.State);
         ShowAdded(added, replacedClip: null);
@@ -259,7 +272,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable, IA
     /// </summary>
     public async Task ReplaceClipAudioFromFilesAsync(IEnumerable<string> paths, string clipId)
     {
-        if (await AddProbedAsync(paths, AddRouting.ByContent) is not { } added)
+        if (await AddProbedAsync(paths, AddRouting.ByContent) is not { } added || !EnsureEditable())
             return;
         var state = added.AudioFiles.Count > 0 ? ProjectEditor.ReplaceClipAudio(added.State, clipId, added.AudioFiles[0]) : added.State;
         CommitKeepingFit(state);
@@ -272,7 +285,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable, IA
     /// </summary>
     public async Task AddToTrackFromFilesAsync(IEnumerable<string> paths, TimeSpan start)
     {
-        if (await ProbeFilesAsync(paths) is not { } probed)
+        if (await ProbeFilesAsync(paths) is not { } probed || !EnsureEditable())
             return;
         var added = ProjectEditor.AddProbed(State, probed, AddRouting.ByContent, NewSource);
         var (state, id) = added.AudioFiles.Count > 0 && ProbedLength(added.State, added.AudioFiles[0], probed) is { } length
@@ -316,7 +329,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable, IA
     private async Task<ProbedFile[]?> ProbeFilesAsync(IEnumerable<string> paths)
     {
         var files = paths.Select(Path.GetFullPath).Where(File.Exists).Distinct().ToList();
-        if (files.Count == 0)
+        if (files.Count == 0 || !EnsureEditable())
             return null;
         await _app.ToolsLocated;
         if (_app.Tools is null)
@@ -345,7 +358,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable, IA
         return new SourceMedia { Id = Ids.New(), Path = path, FileSize = info.Length, LastWriteUtc = info.LastWriteTimeUtc };
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(IsTimelineEditable))]
     private async Task AddMedia()
     {
         if (View is null)
@@ -354,7 +367,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable, IA
         await AddMediaAsync(files);
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(IsTimelineEditable))]
     private async Task AddAudio()
     {
         if (View is null)
@@ -363,7 +376,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable, IA
         await AddAudioAsync(files);
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(IsTimelineEditable))]
     private void AppendSource(SourceItemViewModel? item)
     {
         if (item?.Info is not { Video: not null } info)
@@ -371,10 +384,10 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable, IA
         CommitKeepingFit(ProjectEditor.AppendClip(State, item.Id, TimeSpan.Zero, info.Duration));
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(IsTimelineEditable))]
     private async Task RemoveSource(SourceItemViewModel? item)
     {
-        if (item is null || View is null)
+        if (item is null || View is null || !EnsureEditable())
             return;
         var used = ProjectEditor.ClipsUsing(State, item.Kind, item.Id);
         if (used > 0)
@@ -399,13 +412,13 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable, IA
         return $"\"{name}\" is in use: {string.Join(", and ", parts)} (you can undo).";
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(IsTimelineEditable))]
     private async Task Relink(SourceItemViewModel? item)
     {
         if (item is null || View is null)
             return;
         var path = await View.PickFileAsync($"Locate \"{item.Name}\"");
-        if (path is null)
+        if (path is null || !EnsureEditable())
             return;
         var file = new FileInfo(path);
         var updated = item.Source with { Path = file.FullName, FileSize = file.Length, LastWriteUtc = file.LastWriteTimeUtc };
@@ -489,14 +502,22 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable, IA
     }
 
     [RelayCommand(CanExecute = nameof(CanUndo))]
-    private void Undo() => History.Undo();
+    private void Undo()
+    {
+        if (EnsureEditable())
+            History.Undo();
+    }
 
-    private bool CanUndo() => History.CanUndo;
+    private bool CanUndo() => History.CanUndo && IsTimelineEditable;
 
     [RelayCommand(CanExecute = nameof(CanRedo))]
-    private void Redo() => History.Redo();
+    private void Redo()
+    {
+        if (EnsureEditable())
+            History.Redo();
+    }
 
-    private bool CanRedo() => History.CanRedo;
+    private bool CanRedo() => History.CanRedo && IsTimelineEditable;
 
     [RelayCommand]
     private void ShowPresets() => View?.ShowPresets();

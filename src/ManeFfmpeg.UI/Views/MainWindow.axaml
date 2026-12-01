@@ -147,6 +147,7 @@
                                                                        IsVisible="{Binding StatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                                                             <ComboBox ItemsSource="{Binding AudioChoices}" SelectedIndex="{Binding AudioStreamIndex}"
                                                                       IsVisible="{Binding HasAudioChoice}" Classes="compact" HorizontalAlignment="Stretch"
+                                                                      IsEnabled="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).IsTimelineEditable}"
                                                                       ToolTip.Tip="Audio track used for this video" />
                                                         </StackPanel>
                                                         <Grid.ContextMenu>
@@ -184,6 +185,7 @@
                                                                        IsVisible="{Binding StatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                                                             <ComboBox ItemsSource="{Binding AudioChoices}" SelectedIndex="{Binding AudioStreamIndex}"
                                                                       IsVisible="{Binding HasAudioChoice}" Classes="compact" HorizontalAlignment="Stretch"
+                                                                      IsEnabled="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).IsTimelineEditable}"
                                                                       ToolTip.Tip="Audio track used from this file" />
                                                         </StackPanel>
                                                         <Grid.ContextMenu>
@@ -214,8 +216,10 @@
                             <Grid ColumnDefinitions="*,8,*" RowDefinitions="Auto,Auto" IsVisible="{Binding HasSelection}">
                                 <TextBlock Text="In" Classes="dim" />
                                 <TextBlock Grid.Column="2" Text="Out" Classes="dim" />
-                                <TextBox x:Name="ClipInBox" Grid.Row="1" Text="{Binding ClipIn, UpdateSourceTrigger=LostFocus}" FontFeatures="tnum" />
-                                <TextBox Grid.Row="1" Grid.Column="2" Text="{Binding ClipOut, UpdateSourceTrigger=LostFocus}" FontFeatures="tnum" />
+                                <TextBox x:Name="ClipInBox" Grid.Row="1" Text="{Binding ClipIn, UpdateSourceTrigger=LostFocus}" FontFeatures="tnum"
+                                         IsReadOnly="{Binding IsTimelineLocked}" />
+                                <TextBox Grid.Row="1" Grid.Column="2" Text="{Binding ClipOut, UpdateSourceTrigger=LostFocus}" FontFeatures="tnum"
+                                         IsReadOnly="{Binding IsTimelineLocked}" />
                             </Grid>
                             <StackPanel Spacing="6" IsVisible="{Binding HasReplacedAudio}">
                                 <Grid ColumnDefinitions="4,*">
@@ -225,6 +229,7 @@
                                 </Grid>
                                 <Grid ColumnDefinitions="*,Auto">
                                     <CheckBox x:Name="LoopAudioCheckBox" Content="Loop audio" IsChecked="{Binding LoopAudio}" FontSize="12"
+                                              IsEnabled="{Binding IsTimelineEditable}"
                                               ToolTip.Tip="Repeat the audio file so this clip has no silence" />
                                     <Button Grid.Column="1" Classes="tool" Content="Use original audio" Command="{Binding RestoreOriginalAudioCommand}"
                                             ToolTip.Tip="Play the clip's own sound again" />
@@ -237,6 +242,7 @@
                                     <!-- A NumericUpDown would apply each keystroke; this applies the typed text (which may be
                                          arithmetic, such as 0-700) on Enter or when the field loses focus. -->
                                     <ButtonSpinner Grid.Column="1" Margin="4,0" Spin="OnAudioOffsetSpin" IsTabStop="False"
+                                                   AllowSpin="{Binding IsTimelineEditable}"
                                                    Background="{DynamicResource TextControlBackground}"
                                                    BorderBrush="{DynamicResource TextControlBorderBrush}"
                                                    BorderThickness="{DynamicResource TextControlBorderThemeThickness}"
@@ -245,7 +251,8 @@
                                                    Padding="0" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
                                         <TextBox x:Name="AudioOffsetBox" Text="{Binding AudioOffsetText, UpdateSourceTrigger=LostFocus}"
                                                  Background="Transparent" BorderBrush="Transparent" Margin="-1" MinWidth="0"
-                                                 AcceptsReturn="False" TextWrapping="NoWrap" FontFeatures="tnum" />
+                                                 AcceptsReturn="False" TextWrapping="NoWrap" FontFeatures="tnum"
+                                                 IsReadOnly="{Binding IsTimelineLocked}" />
                                     </ButtonSpinner>
                                     <Button Grid.Column="2" Classes="tool" Content="+10" Command="{Binding NudgeAudioLaterCommand}" />
                                 </Grid>
@@ -270,6 +277,7 @@
                                 <Grid ColumnDefinitions="*,Auto">
                                     <Slider x:Name="VolumeSlider" Minimum="0" Maximum="200" TickFrequency="1" IsSnapToTickEnabled="True"
                                             SmallChange="1" LargeChange="10" Value="{Binding ClipVolume}" VerticalAlignment="Center"
+                                            IsEnabled="{Binding IsTimelineEditable}"
                                             ToolTip.Tip="{Binding VolumeTip}" />
                                     <Button Grid.Column="1" Classes="tool" Content="100 %" Margin="6,0,0,0" Command="{Binding ResetVolumeCommand}"
                                             ToolTip.Tip="Reset to the original volume" />
@@ -401,6 +409,7 @@
                             <Button Classes="tool" Content="Undo" Command="{Binding UndoCommand}" />
                             <Button Classes="tool" Content="Redo" Command="{Binding RedoCommand}" />
                             <CheckBox x:Name="SnapCheckBox" Content="Snap to keyframes" IsChecked="{Binding SnapToKeyframes}" Margin="10,0,0,0" FontSize="12"
+                                      IsEnabled="{Binding IsTimelineEditable}"
                                       ToolTip.Tip="Show keyframes and split on them — needed for exact stream-copy cuts" />
                         </StackPanel>
                         <TextBlock Grid.Column="1" Text="{Binding StatusMessage}" Classes="dim" VerticalAlignment="Center"

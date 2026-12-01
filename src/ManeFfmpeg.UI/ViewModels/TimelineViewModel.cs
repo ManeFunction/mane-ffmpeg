@@ -172,6 +172,9 @@ public sealed partial class TimelineViewModel : ViewModelBase, ITimelineGestureH
 
     // ---- Gestures ---------------------------------------------------------------------------------
 
+    /// <summary>A tool is running: the timeline only seeks and selects.</summary>
+    public bool IsReadOnly => owner.IsTimelineLocked;
+
     public void BeginGesture() => owner.History.BeginGesture();
 
     public void PreviewTimeline(Timeline timeline) => owner.History.ReplaceCurrent(State with { Timeline = timeline });

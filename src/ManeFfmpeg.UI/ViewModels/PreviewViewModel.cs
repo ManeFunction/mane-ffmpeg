@@ -470,10 +470,19 @@ public sealed partial class PreviewViewModel : ViewModelBase, IDisposable
     [RelayCommand]
     private void SetMarkOut() => MarkOut = PreviewedSource is { } s && _owner.GridOf(s.Id) is { } grid ? grid.SnapOutPoint(SourcePosition) : SourcePosition;
 
-    [RelayCommand]
+    /// <summary>The timeline is locked by a tool: crop and Add to timeline are off.</summary>
+    internal void OnTimelineLockChanged()
+    {
+        OnPropertyChanged(nameof(CanCrop));
+        AddMarkedRangeCommand.NotifyCanExecuteChanged();
+    }
+
+    private bool CanAddMarkedRange => _owner.IsTimelineEditable;
+
+    [RelayCommand(CanExecute = nameof(CanAddMarkedRange))]
     private void AddMarkedRange()
     {
-        if (!CanMark || PreviewedSource is not { Info: { } info } item)
+        if (!CanMark || PreviewedSource is not { Info: { } info } item || !_owner.EnsureEditable())
             return;
         var start = MarkIn ?? TimeSpan.Zero;
         var end = MarkOut ?? info.Duration;

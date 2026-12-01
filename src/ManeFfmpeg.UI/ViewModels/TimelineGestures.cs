@@ -72,6 +72,9 @@ public interface ITimelineGestureHost
 
     /// <summary>Where an A2 clip's file runs out; null when it isn't analyzed yet.</summary>
     TimeSpan? FileEnd(TrackClip clip);
+
+    /// <summary>The timeline can't be edited (a tool is running): presses only seek, scrub and select.</summary>
+    bool IsReadOnly => false;
 }
 
 /// <summary>
@@ -80,7 +83,8 @@ public interface ITimelineGestureHost
 /// selection) and a drag reorders clips, trims edges or slips audio, or moves and trims A2 clips, each drag one undo
 /// step. Scrubbing with Shift held snaps the playhead to clip edges and audio edges; with Shift, a moved A2 clip or a
 /// dragged A2 edge snaps to the same points. Slipping A1 audio with Shift held snaps where the audio starts or runs out
-/// to the clip's start or end; with Alt (Option) held the slip goes at a tenth of the pointer's speed.
+/// to the clip's start or end; with Alt (Option) held the slip goes at a tenth of the pointer's speed. While the host
+/// is read-only, a press on a clip (its edges and audio too) only selects it on release and never starts a drag.
 /// </summary>
 public sealed class TimelineGestures(ITimelineGestureHost host)
 {
@@ -102,6 +106,7 @@ public sealed class TimelineGestures(ITimelineGestureHost host)
     private bool _command;
     private bool _shift;
     private bool _alt;
+    private bool _readOnly;
 
     // A slip is _slipBase plus the pointer's travel since _slipFrom (a tenth of it with Alt). Pressing or releasing Alt
     // mid-slip moves both to where the audio is now, so the speed changes from there instead of from the press.
@@ -123,6 +128,7 @@ public sealed class TimelineGestures(ITimelineGestureHost host)
         _pressTime = _lastTime = _slipFrom = hit.Time;
         _command = command;
         _shift = shift;
+        _readOnly = host.IsReadOnly;
         var index = hit.ClipId is { } id ? host.Timeline.IndexOf(id) : -1;
         if (hit.Zone == TimelineZone.Ruler)
         {
@@ -135,7 +141,7 @@ public sealed class TimelineGestures(ITimelineGestureHost host)
         {
             _trackClip = trackClip;
             _trackStart = host.Track;
-            _drag = hit.Zone switch
+            _drag = _readOnly ? Drag.PendingTrack : hit.Zone switch
             {
                 TimelineZone.TrackTrimIn => Drag.TrackTrimIn,
                 TimelineZone.TrackTrimOut => Drag.TrackTrimOut,
@@ -157,7 +163,7 @@ public sealed class TimelineGestures(ITimelineGestureHost host)
         }
         _clip = host.Timeline.Clips[index];
         _gestureStart = host.Timeline;
-        _drag = hit.Zone switch
+        _drag = _readOnly ? Drag.PendingClip : hit.Zone switch
         {
             TimelineZone.TrimIn => Drag.TrimIn,
             TimelineZone.TrimOut => Drag.TrimOut,
@@ -178,7 +184,7 @@ public sealed class TimelineGestures(ITimelineGestureHost host)
         _lastTime = time;
         _alt = alt;
         var delta = time - _pressTime;
-        var dragged = Math.Abs(delta.TotalSeconds * host.Zoom) > DragThreshold;
+        var dragged = !_readOnly && Math.Abs(delta.TotalSeconds * host.Zoom) > DragThreshold;
         switch (_drag)
         {
             case Drag.Scrub:

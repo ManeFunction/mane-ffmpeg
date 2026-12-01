@@ -73,8 +73,8 @@ public sealed partial class PreviewViewModel
     /// <summary>The shape a drag keeps (width over height), or 0 for any.</summary>
     public double AspectLock => SelectedCropAspect.In(FrameAspect) ?? 0;
 
-    /// <summary>There is a timeline picture to crop.</summary>
-    public bool CanCrop => Mode == PreviewMode.Timeline && _owner.HasClips && !IsCompact && FrameAspect > 0;
+    /// <summary>There is a timeline picture to crop, and the timeline isn't locked by a tool.</summary>
+    public bool CanCrop => Mode == PreviewMode.Timeline && _owner.HasClips && !IsCompact && FrameAspect > 0 && _owner.IsTimelineEditable;
 
     public bool HasCrop => State.Crop is not null;
 
