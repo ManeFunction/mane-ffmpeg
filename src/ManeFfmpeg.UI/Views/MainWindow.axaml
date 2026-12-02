@@ -16,10 +16,26 @@
     <DockPanel>
         <NativeMenuBar DockPanel.Dock="Top" />
 
-        <!-- Export bar -->
-        <Border DockPanel.Dock="Bottom" Classes="panel" Margin="8,0,8,8" Padding="10,8">
+        <!-- Export bar. When it's too narrow for one row (a tiling window manager ignores MinWidth), "Save to" moves
+             to a row of its own below, rather than pushing the export button out of the window. -->
+        <Border x:Name="ExportBar" DockPanel.Dock="Bottom" Classes="panel" Margin="8,0,8,8" Padding="10,8"
+                Container.Name="ExportBar" Container.Sizing="Width">
+            <Border.Styles>
+                <!-- Set here, not on the element, so the query below can override it -->
+                <Style Selector="Grid#SaveToRow">
+                    <Setter Property="Grid.Column" Value="2" />
+                </Style>
+                <ContainerQuery Name="ExportBar" Query="max-width:900">
+                    <Style Selector="Grid#SaveToRow">
+                        <Setter Property="Grid.Row" Value="1" />
+                        <Setter Property="Grid.Column" Value="0" />
+                        <Setter Property="Grid.ColumnSpan" Value="6" />
+                        <Setter Property="Margin" Value="0,8,0,0" />
+                    </Style>
+                </ContainerQuery>
+            </Border.Styles>
             <StackPanel Spacing="8">
-                <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto" >
+                <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto" RowDefinitions="Auto,Auto">
                     <TextBlock Grid.Column="0" Text="Preset" VerticalAlignment="Center" Classes="title" Margin="0,0,8,0" />
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" Margin="0,0,12,0">
                         <ComboBox ItemsSource="{Binding Export.Presets}" SelectedItem="{Binding Export.SelectedPreset}" MinWidth="170"
@@ -32,7 +48,7 @@
                         </ComboBox>
                         <Button Classes="tool" Content="Edit presets…" Command="{Binding ShowPresetsCommand}" />
                     </StackPanel>
-                    <Grid Grid.Column="2" ColumnDefinitions="Auto,*,Auto,Auto">
+                    <Grid x:Name="SaveToRow" ColumnDefinitions="Auto,*,Auto,Auto">
                         <TextBlock Text="Save to" VerticalAlignment="Center" Classes="title" Margin="0,0,8,0" />
                         <Border Grid.Column="1" Background="{DynamicResource FieldBrush}" CornerRadius="4" Padding="8,0" BorderBrush="{DynamicResource PanelBorderBrush}"
                                 BorderThickness="1" ToolTip.Tip="{Binding Export.OutputDisplay}">

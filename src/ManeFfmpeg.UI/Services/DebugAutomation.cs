@@ -260,6 +260,32 @@ internal static class DebugAutomation
                     case "size":
                         Console.WriteLine($"[size] {window.Width:0}x{window.Height:0} at {window.Position.X},{window.Position.Y} min={window.MinHeight}");
                         break;
+                    case "resize":
+                    {
+                        // resize <width> [height]: sets the window's size (clamped to its minimum, as dragging would be)
+                        var parts = arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                        window.Width = double.Parse(parts[0], CultureInfo.InvariantCulture);
+                        if (parts.Length > 1)
+                            window.Height = double.Parse(parts[1], CultureInfo.InvariantCulture);
+                        await Task.Delay(300);
+                        break;
+                    }
+                    case "bar-width":
+                    {
+                        // bar-width <width>|off: lays the export bar out at that width (for when a tiling window manager
+                        // won't resize the window) and prints where its parts end up
+                        window.ExportBar.Width = arg == "off" ? double.NaN : double.Parse(arg, CultureInfo.InvariantCulture);
+                        await Task.Delay(300);
+                        var bar = window.ExportBar;
+                        Console.WriteLine($"[bar-width] window client={window.ClientSize} bounds={window.Bounds.Size} min={window.MinWidth} bar desired={bar.DesiredSize} bounds={bar.Bounds.Size}");
+                        foreach (var name in new[] { "SaveToRow", "ExportButton", "ExportModeButton" })
+                        {
+                            var c = window.FindControl<Control>(name)!;
+                            var at = c.TranslatePoint(default, bar) ?? default;
+                            Console.WriteLine($"[bar-width] {name} x={at.X:0.#} y={at.Y:0.#} w={c.Bounds.Width:0.#} right={at.X + c.Bounds.Width:0.#} bar={bar.Bounds.Width:0.#}");
+                        }
+                        break;
+                    }
                     case "theme":
                         App.ApplyTheme(Enum.Parse<Core.Persistence.ThemeChoice>(arg, ignoreCase: true));
                         break;

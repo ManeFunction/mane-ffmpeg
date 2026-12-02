@@ -71,6 +71,10 @@ public partial class MainWindow : Window, IMainWindowView
                 ApplyCompact(viewModel.Preview.IsCompact);
         };
         Closed += (_, _) => ViewModel.Dispose();
+        // A tiling window manager (Hyprland, Sway…) may give the window less than MinWidth, but Avalonia still lays the
+        // content out at MinWidth, cutting off its right side. So the minimum follows the width the window really got.
+        var normalMinWidth = MinWidth;
+        Resized += (_, e) => MinWidth = Math.Min(normalMinWidth, e.ClientSize.Width);
     }
 
     public MainWindowViewModel ViewModel { get; }
