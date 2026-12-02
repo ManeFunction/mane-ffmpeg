@@ -532,6 +532,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable, IA
     {
         _app.ToolsChanged -= OnToolsChanged;
         _clipScan?.Cancel();
+        _desyncScan?.Cancel();
         Export.Dispose();
         Preview.Dispose();
     }
