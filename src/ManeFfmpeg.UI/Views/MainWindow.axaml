@@ -361,7 +361,7 @@
                         </Grid>
 
                         <!-- Transport -->
-                        <Grid DockPanel.Dock="Bottom" ColumnDefinitions="Auto,*,Auto,Auto" Margin="8,6">
+                        <Grid x:Name="TransportBar" DockPanel.Dock="Bottom" ColumnDefinitions="Auto,*,Auto,Auto" Margin="8,6">
                             <StackPanel Orientation="Horizontal" Spacing="2">
                                 <Button Classes="icon" Command="{Binding Preview.GoToStartCommand}" ToolTip.Tip="To start (Home)">
                                     <PathIcon Data="{StaticResource IconToStart}" />
@@ -381,7 +381,7 @@
                                 <Button Classes="icon" Command="{Binding Preview.GoToEndCommand}" ToolTip.Tip="To end (End)">
                                     <PathIcon Data="{StaticResource IconToEnd}" />
                                 </Button>
-                                <TextBlock Text="{Binding Preview.PositionText}" VerticalAlignment="Center" Margin="10,0,0,0" FontFeatures="tnum" />
+                                <TextBlock x:Name="PositionLabel" Text="{Binding Preview.PositionText}" VerticalAlignment="Center" Margin="10,0,0,0" FontFeatures="tnum" />
                             </StackPanel>
                             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" IsVisible="{Binding Preview.CanMark}" Margin="0,0,12,0">
                                 <TextBlock Text="{Binding Preview.MarksText}" VerticalAlignment="Center" Classes="dim" FontFeatures="tnum" Margin="0,0,6,0" />
@@ -423,7 +423,7 @@
                         <controls:LevelMeterView x:Name="LevelMeters" Meter="{Binding Preview.Levels}"
                                                  ToolTip.Tip="Peak levels in dBFS. A red marker on top means that channel clipped; click to clear it." />
                     </Border>
-                    <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto" Margin="8,6">
+                    <Grid x:Name="TimelineBar" DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto" Margin="8,6">
                         <StackPanel Orientation="Horizontal" Spacing="4">
                             <!-- Transport while the preview is hidden -->
                             <StackPanel Orientation="Horizontal" Spacing="2" IsVisible="{Binding Preview.IsCompact}" Margin="0,0,8,0">
@@ -433,7 +433,7 @@
                                         <PathIcon Data="{StaticResource IconPause}" IsVisible="{Binding Preview.IsPlaying}" />
                                     </Panel>
                                 </Button>
-                                <TextBlock Text="{Binding Preview.PositionText}" VerticalAlignment="Center" FontFeatures="tnum" FontSize="12" />
+                                <TextBlock x:Name="CompactPositionLabel" Text="{Binding Preview.PositionText}" VerticalAlignment="Center" FontFeatures="tnum" FontSize="12" />
                             </StackPanel>
                             <!-- Icon and TextBlock like Tools ▾, so the same padding keeps their labels level -->
                             <Button Classes="tool" Padding="10,5,10,5" Command="{Binding SplitCommand}"
@@ -453,7 +453,7 @@
                         <TextBlock Grid.Column="1" Text="{Binding StatusMessage}" Classes="dim" VerticalAlignment="Center"
                                    TextTrimming="CharacterEllipsis" Margin="12,0" />
                         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4">
-                            <TextBlock Text="{Binding TimelineDurationText}" VerticalAlignment="Center" Classes="dim" FontFeatures="tnum" Margin="0,0,8,0" />
+                            <TextBlock x:Name="DurationLabel" Text="{Binding TimelineDurationText}" VerticalAlignment="Center" Classes="dim" FontFeatures="tnum" Margin="0,0,8,0" />
                             <!-- Tools ▾: checks of the whole project; while one runs the button shows its progress. Its label
                                  is a TextBlock (15 px tall), not a plain-text button's AccessText (17 px), so a pixel less
                                  padding on top puts its baseline level with the other tool buttons'. -->

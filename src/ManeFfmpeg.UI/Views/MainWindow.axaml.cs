@@ -71,6 +71,9 @@ public partial class MainWindow : Window, IMainWindowView
                 ApplyCompact(viewModel.Preview.IsCompact);
         };
         Closed += (_, _) => ViewModel.Dispose();
+        // In a narrow window the time labels, then Snap to keyframes, give way so the buttons don't overlap.
+        RowOverflowHider.Attach(TransportBar, PositionLabel);
+        RowOverflowHider.Attach(TimelineBar, DurationLabel, CompactPositionLabel, SnapCheckBox);
         // A tiling window manager (Hyprland, Sway…) may give the window less than MinWidth, but Avalonia still lays the
         // content out at MinWidth, cutting off its right side. So the minimum follows the width the window really got.
         var normalMinWidth = MinWidth;
