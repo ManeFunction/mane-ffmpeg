@@ -43,6 +43,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   they are modal. Before, moving the mouse over the main window while a dialog was open could make the dialog flicker
   between focused and unfocused, and on Hyprland the cursor jumped back to the dialog's center. Window managers can
   now keep focus on the dialog and keep it above the main window.
+- Linux: tooltips, menus and dropdowns are drawn inside the window. As separate windows, a window manager could
+  focus each one as it opened (Hyprland does), so the main window flickered while you hovered over buttons. A popup
+  now can't extend past the window's edge: near an edge it moves inward, and in a small window a long dropdown scrolls.
 
 ## [2.5.0] - 2026-11-25
 ### Added

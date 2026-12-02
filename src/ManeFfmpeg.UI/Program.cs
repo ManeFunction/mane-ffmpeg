@@ -34,6 +34,10 @@ internal static class Program
     public static AppBuilder BuildAvaloniaApp()
         => AppBuilder.Configure<App>()
             .UsePlatformDetect()
+            // Linux (X11): draw tooltips, menus and dropdowns inside the window. As separate X11
+            // windows they carry no window type, so a window manager may focus each one as it opens
+            // (Hyprland does), and the main window flickers between focused and unfocused.
+            .With(new X11PlatformOptions { OverlayPopups = true })
 #if DEBUG
             .WithDeveloperTools()
 #endif
