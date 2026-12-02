@@ -38,7 +38,7 @@ public partial class SettingsWindow : Window
 
     private async void OnInstallClicked(object? sender, RoutedEventArgs e)
     {
-        await new SetupWindow().ShowDialog(this);
+        await new SetupWindow().ShowModal(this);
         ((SettingsViewModel)DataContext!).RefreshStatus();
     }
 }

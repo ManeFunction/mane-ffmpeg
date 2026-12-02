@@ -77,7 +77,7 @@ public partial class App : Application
                 AppLog.Write(dropBlocked);
             // Before opening files, so they can be read with what gets installed.
             if (SetupViewModel.ShouldAskAtStartup)
-                await new SetupWindow().ShowDialog(first);
+                await new SetupWindow().ShowModal(first);
             await OfferProjectFileAssociationAsync(first);
             // macOS turns file arguments into "open document" events (OnActivated) as well; open them only once.
             var files = Platform.Current.OpensFilesThroughEvents ? [] : args.Where(File.Exists).ToList();

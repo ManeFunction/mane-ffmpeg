@@ -38,6 +38,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   *Delete* in the presets window, *Reset* and the frame and *Use this … for all clips* buttons in the selection
   panel).
 
+### Fixed
+- Linux: dialogs (About, Settings, Presets, Convert audio, updates and message boxes) now tell the window manager
+  they are modal. Before, moving the mouse over the main window while a dialog was open could make the dialog flicker
+  between focused and unfocused, and on Hyprland the cursor jumped back to the dialog's center. Window managers can
+  now keep focus on the dialog and keep it above the main window.
+
 ## [2.5.0] - 2026-11-25
 ### Added
 - **Finder Quick Actions (macOS):** a new *Add to Quick Actions* button in the presets window, for video and audio

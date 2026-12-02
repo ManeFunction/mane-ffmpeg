@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Platform.Storage;
 using ManeFfmpeg.Core.Ffmpeg;
+using ManeFfmpeg.UI.Services;
 using ManeFfmpeg.UI.ViewModels;
 
 namespace ManeFfmpeg.UI.Views;
@@ -31,5 +32,5 @@ public partial class ConvertAudioWindow : Window
         };
     }
 
-    public Task<AudioConversionOptions?> ShowAsync(Window owner) => ShowDialog<AudioConversionOptions?>(owner);
+    public Task<AudioConversionOptions?> ShowAsync(Window owner) => this.ShowModal<AudioConversionOptions?>(owner);
 }

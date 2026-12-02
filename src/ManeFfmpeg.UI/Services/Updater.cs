@@ -115,13 +115,13 @@ public sealed class Updater
     /// <summary>Shows the update window for <paramref name="offer"/> and carries out what the user picks there.</summary>
     private async Task ShowOfferAsync(UpdateOffer offer, Window? owner)
     {
-        // A closed owner makes ShowDialog throw, and the offer would be lost.
+        // A closed owner makes ShowModal throw, and the offer would be lost.
         if (owner is not { IsVisible: true })
             owner = WindowManager.Instance.Windows.LastOrDefault();
         if (owner is null)
             return;
         var vm = new UpdateViewModel(offer, CurrentVersion, _http, _installed);
-        await new UpdateWindow(vm).ShowDialog(owner);
+        await new UpdateWindow(vm).ShowModal(owner);
 
         if (vm.Choice == UpdateChoice.None && vm.DoNotRemind)
         {

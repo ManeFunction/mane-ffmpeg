@@ -75,7 +75,7 @@ public static class Dialogs
             content.Children.Add(extra);
         content.Children.Add(buttonRow);
         dialog.Content = content;
-        await dialog.ShowDialog(owner);
+        await dialog.ShowModal(owner);
         return result;
     }
 
