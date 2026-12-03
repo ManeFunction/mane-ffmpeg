@@ -94,27 +94,23 @@ public sealed partial class SourceItemViewModel(SourceMedia source, int colorInd
 
     // ---- Convert audio: this file's conversion, shown on its row while the export button converts audio ----
 
-    /// <summary>Where this file's conversion is; null before one was started.</summary>
+    /// <summary>This file's conversion as last reported; null before one was started.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ConvertText), nameof(IsConversionFinished), nameof(IsConversionFailed), nameof(IsConversionDone),
-        nameof(ShowConvertBar))]
-    public partial AudioConversionState? ConvertState { get; private set; }
+    [NotifyPropertyChangedFor(nameof(ConvertState), nameof(ConvertProgress), nameof(ConvertOutput), nameof(ConvertText),
+        nameof(IsConversionFinished), nameof(IsConversionFailed), nameof(ShowConvertBar))]
+    public partial AudioConversionUpdate? Conversion { get; private set; }
+
+    public AudioConversionState? ConvertState => Conversion?.State;
 
     /// <summary>How far the conversion got, 0 to 100.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ConvertText))]
-    public partial double ConvertProgress { get; private set; }
+    public double ConvertProgress => Conversion is { State: AudioConversionState.Succeeded } ? 100 : (Conversion?.Fraction ?? 0) * 100;
 
-    /// <summary>The converted file, once it's being written.</summary>
-    public string? ConvertOutput { get; private set; }
-
-    private string? _convertMessage;
+    /// <summary>The converted file, while it's written and once it's saved.</summary>
+    public string? ConvertOutput => Conversion?.Output;
 
     public bool IsConversionFinished => ConvertState is AudioConversionState.Succeeded or AudioConversionState.Failed or AudioConversionState.Cancelled;
 
     public bool IsConversionFailed => ConvertState == AudioConversionState.Failed;
-
-    public bool IsConversionDone => ConvertState == AudioConversionState.Succeeded;
 
     public bool ShowConvertBar => ConvertState is AudioConversionState.Queued or AudioConversionState.Running or AudioConversionState.Succeeded;
 
@@ -124,27 +120,13 @@ public sealed partial class SourceItemViewModel(SourceMedia source, int colorInd
         AudioConversionState.Queued => "Waiting…",
         AudioConversionState.Running => string.Create(CultureInfo.InvariantCulture, $"Converting… {ConvertProgress:0}%"),
         AudioConversionState.Succeeded => $"✓ {System.IO.Path.GetFileName(ConvertOutput)}",
-        AudioConversionState.Failed => $"Failed: {_convertMessage}",
+        AudioConversionState.Failed => $"Failed: {Conversion!.Message}",
         _ => "Cancelled",
     };
 
-    public void ApplyConversion(AudioConversionUpdate update)
-    {
-        _convertMessage = update.Message;
-        if (update.Output is not null)
-            ConvertOutput = update.Output;
-        ConvertProgress = update.State == AudioConversionState.Succeeded ? 100 : update.Fraction * 100;
-        ConvertState = update.State;
-        OnPropertyChanged(nameof(ConvertText));
-    }
+    public void ApplyConversion(AudioConversionUpdate update) => Conversion = update;
 
-    public void ClearConversion()
-    {
-        _convertMessage = null;
-        ConvertOutput = null;
-        ConvertProgress = 0;
-        ConvertState = null;
-    }
+    public void ClearConversion() => Conversion = null;
 
     /// <summary>Raised when the user picks another audio stream in the bin.</summary>
     public event Action<SourceItemViewModel, int>? AudioStreamChosen;
