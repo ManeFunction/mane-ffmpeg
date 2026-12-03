@@ -80,11 +80,11 @@ public static class FileConversion
                 var info = await new Ffprobe(tools).ProbeAsync(file, session.Token);
                 var plan = await PlanAsync(file, info, preset, keyframes, ExportSession.NewWorkDirectory("convert"), s => Report(null, s, null));
                 Report(plan.OutputPath, "Starting…", null);
-                var result = await session.RunAsync(tools, plan, new Relay<ExportProgress>(p => Report(plan.OutputPath, null, p)));
+                var result = await session.RunAsync(tools, plan, new SyncProgress<ExportProgress>(p => Report(plan.OutputPath, null, p)));
                 if (result.Outcome == ExportOutcome.Succeeded)
                     outputs.Add(plan.OutputPath);
                 else
-                    DeleteClaim(plan.OutputPath);
+                    OutputNaming.DeleteClaim(plan.OutputPath);
                 if (result.Outcome == ExportOutcome.Failed)
                     failures.Add($"{Path.GetFileName(file)}: {result.Message}");
             }
@@ -97,12 +97,6 @@ public static class FileConversion
             }
         }
         return new ConversionReport(outputs, failures);
-    }
-
-    /// <summary>Passes reports on at once, on the reporting thread (the caller's <see cref="Progress{T}"/> moves them to its own).</summary>
-    private sealed class Relay<T>(Action<T> report) : IProgress<T>
-    {
-        public void Report(T value) => report(value);
     }
 
     /// <summary>The export that converts <paramref name="path"/> (probed as <paramref name="info"/>) with <paramref name="preset"/>.</summary>
@@ -133,46 +127,15 @@ public static class FileConversion
         }
         catch
         {
-            DeleteClaim(output);
+            OutputNaming.DeleteClaim(output);
             throw;
         }
     }
 
     /// <summary>
-    /// <see cref="OutputPathFor"/>, created as an empty file at once, so a conversion started at the same time (each
-    /// Quick Action is its own process) picks another name instead of overwriting this one: ffmpeg runs with -y.
+    /// <see cref="OutputPathFor"/>, claimed (<see cref="OutputNaming.Claim"/>), so a conversion started at the same time
+    /// (each Quick Action is its own process) picks another name instead of overwriting this one.
     /// </summary>
-    internal static string ClaimOutputPath(string path, Preset preset, ProjectState state, IReadOnlyDictionary<string, MediaInfo> media)
-    {
-        while (true)
-        {
-            var candidate = OutputPathFor(path, preset, state, media);
-            try
-            {
-                new FileStream(candidate, FileMode.CreateNew).Dispose();
-                return candidate;
-            }
-            catch (IOException) when (File.Exists(candidate) || Directory.Exists(candidate))
-            {
-                // Taken since it was picked; the next try numbers past it.
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                throw new ExportPlanException($"Can't save next to {Path.GetFileName(path)}: {ex.Message}");
-            }
-        }
-    }
-
-    /// <summary>Removes a claimed output that nothing was written to (ffmpeg removes what it started writing itself).</summary>
-    private static void DeleteClaim(string output)
-    {
-        try
-        {
-            if (new FileInfo(output) is { Exists: true, Length: 0 })
-                File.Delete(output);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-        }
-    }
+    internal static string ClaimOutputPath(string path, Preset preset, ProjectState state, IReadOnlyDictionary<string, MediaInfo> media) =>
+        OutputNaming.Claim(() => OutputPathFor(path, preset, state, media));
 }

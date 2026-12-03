@@ -34,6 +34,46 @@ public static class OutputNaming
     }
 
     /// <summary>
+    /// The path <paramref name="pick"/> chooses, created as an empty file at once, so nothing else (another conversion
+    /// of this run, or another process) picks it while ffmpeg starts: ffmpeg runs with -y. <paramref name="pick"/> is
+    /// asked again while its choice is taken meanwhile, so it must skip existing files (as <see cref="FreePath"/> does).
+    /// </summary>
+    /// <exception cref="ExportPlanException">The file can't be created there.</exception>
+    public static string Claim(Func<string> pick)
+    {
+        while (true)
+        {
+            var candidate = pick();
+            try
+            {
+                new FileStream(candidate, FileMode.CreateNew).Dispose();
+                return candidate;
+            }
+            catch (IOException) when (File.Exists(candidate) || Directory.Exists(candidate))
+            {
+                // Taken since it was picked; the next try numbers past it.
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                throw new ExportPlanException($"Can't save {Path.GetFileName(candidate)}: {ex.Message}");
+            }
+        }
+    }
+
+    /// <summary>Removes a claimed output nothing was written to (the runner removes what ffmpeg wrote).</summary>
+    public static void DeleteClaim(string output)
+    {
+        try
+        {
+            if (new FileInfo(output) is { Exists: true, Length: 0 })
+                File.Delete(output);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
+    /// <summary>
     /// A folder typed by the user as a full path: "~" stands for the home folder; null when it's empty or relative (which
     /// would resolve against wherever the app was started from).
     /// </summary>

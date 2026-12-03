@@ -142,6 +142,49 @@ public class AudioConversionTests(FfmpegFixture media) : IClassFixture<FfmpegFix
         }
     }
 
+    [Fact]
+    public void AClaimHoldsItsNameUntilReleased()
+    {
+        var dir = Directory.CreateTempSubdirectory("mane-claim").FullName;
+        try
+        {
+            string Pick() => OutputNaming.FreePath(dir, "song", "flac");
+            var first = OutputNaming.Claim(Pick);
+            var second = OutputNaming.Claim(Pick);
+            Assert.Equal(Path.Combine(dir, "song.flac"), first);
+            Assert.Equal(Path.Combine(dir, "song-2.flac"), second);
+            Assert.Equal(0, new FileInfo(first).Length);
+
+            File.WriteAllText(second, "written");
+            OutputNaming.DeleteClaim(first);
+            OutputNaming.DeleteClaim(second);
+            Assert.False(File.Exists(first));
+            Assert.True(File.Exists(second));
+            Assert.Throws<ExportPlanException>(() => OutputNaming.Claim(() => Path.Combine(dir, "missing", "x", "song.flac")));
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+
+    /// <summary>As many same-named files as can run at once each get a name of their own (claims are made on disk).</summary>
+    [FfmpegFact]
+    public async Task SameNamedFilesConvertingAtOnceNeverShareAnOutput()
+    {
+        var tools = FfmpegFixture.Tools!;
+        var info = await new Ffprobe(tools).ProbeAsync(media.Tone);
+        var output = Path.Combine(media.Directory, "same-" + Guid.NewGuid().ToString("N")[..6]);
+        var inputs = Enumerable.Range(0, AudioConversion.MaxParallel)
+            .Select(i => new AudioConversionInput($"f{i}", media.Tone, info.AudioStreams[0].Index, info.Duration)).ToList();
+        using var session = new ExportSession("Converting", "Test", _ => new MemoryStream());
+        var report = await AudioConversion.ConvertAsync(inputs, Options("wav", folder: output, parallel: AudioConversion.MaxParallel),
+            tools, session, null);
+        Assert.Empty(report.Failures);
+        Assert.Equal(inputs.Count, report.Outputs.Distinct().Count());
+        Assert.All(report.Outputs, o => Assert.True(new FileInfo(o).Length > 1000, o));
+    }
+
     [FfmpegFact]
     public async Task ConvertsSeveralFilesAtOnce()
     {
@@ -154,7 +197,7 @@ public class AudioConversionTests(FfmpegFixture media) : IClassFixture<FfmpegFix
         var updates = new List<AudioConversionUpdate>();
         using var session = new ExportSession("Converting", "Test", _ => new MemoryStream());
         var report = await AudioConversion.ConvertAsync(inputs, Options("flac", folder: output), tools, session,
-            new SyncProgress(u => { lock (updates) updates.Add(u); }));
+            new SyncProgress<AudioConversionUpdate>(u => { lock (updates) updates.Add(u); }));
 
         Assert.Empty(report.Failures);
         Assert.Equal(3, report.Outputs.Count);
@@ -215,8 +258,4 @@ public class AudioConversionTests(FfmpegFixture media) : IClassFixture<FfmpegFix
         Assert.Empty(failures);
     }
 
-    private sealed class SyncProgress(Action<AudioConversionUpdate> report) : IProgress<AudioConversionUpdate>
-    {
-        public void Report(AudioConversionUpdate value) => report(value);
-    }
 }

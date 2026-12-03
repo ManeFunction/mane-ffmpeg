@@ -78,8 +78,6 @@ public static class AudioConversion
 {
     public const int MaxParallel = 16;
 
-    private static readonly string[] Prefix = [.. FfmpegTools.Quiet, "-nostats", "-stats_period", "0.5", "-progress", "pipe:1", "-y"];
-
     private static readonly int[] CommonRates = [8000, 11025, 16000, 22050, 24000, 32000, 44100, 48000, 88200, 96000, 176400, 192000];
     private static readonly int[] Mpeg1Rates = [8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000];
 
@@ -177,7 +175,7 @@ public static class AudioConversion
     /// <summary>The ffmpeg arguments converting <paramref name="input"/> to <paramref name="output"/>.</summary>
     public static IReadOnlyList<string> Arguments(AudioConversionInput input, AudioConversionOptions options, string output)
     {
-        var a = new List<string>(Prefix)
+        var a = new List<string>(ExportPlanner.Prefix)
         {
             "-i", input.Path, "-map", $"0:{input.StreamIndex}", "-map_metadata", "0", "-c:a", options.Quality.Encoder,
         };
@@ -214,9 +212,6 @@ public static class AudioConversion
         var outputs = new ConcurrentBag<(int Index, string Path)>();
         var failures = new ConcurrentBag<(int Index, string Message)>();
         var cancelled = 0;
-        // Outputs are claimed one at a time, so two sources with the same name ("a.wav", "a.flac") don't pick one file.
-        var claimLock = new Lock();
-        var claimed = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var input in inputs)
             progress?.Report(new AudioConversionUpdate(input.Id, AudioConversionState.Queued, 0, null, null));
@@ -251,11 +246,8 @@ public static class AudioConversion
                 string output;
                 try
                 {
-                    lock (claimLock)
-                    {
-                        output = ClaimOutput(input.Path, options, claimed);
-                        claimed.Add(output);
-                    }
+                    // Two sources with the same name ("a.wav", "a.flac") never get one file: the claim is made on disk.
+                    output = OutputNaming.Claim(() => OutputPathFor(input.Path, options));
                 }
                 catch (ExportPlanException ex)
                 {
@@ -274,7 +266,7 @@ public static class AudioConversion
                 ExportResult result;
                 try
                 {
-                    result = await session.RunAsync(tools, plan, new Relay(p =>
+                    result = await session.RunAsync(tools, plan, new SyncProgress<ExportProgress>(p =>
                         progress?.Report(new AudioConversionUpdate(input.Id, AudioConversionState.Running, p.Fraction, output, null))));
                 }
                 catch (ObjectDisposedException)
@@ -288,12 +280,12 @@ public static class AudioConversion
                         progress?.Report(new AudioConversionUpdate(input.Id, AudioConversionState.Succeeded, 1, output, null));
                         break;
                     case ExportOutcome.Cancelled:
-                        DeleteClaim(output);
+                        OutputNaming.DeleteClaim(output);
                         Interlocked.Increment(ref cancelled);
                         progress?.Report(new AudioConversionUpdate(input.Id, AudioConversionState.Cancelled, 0, null, null));
                         break;
                     default:
-                        DeleteClaim(output);
+                        OutputNaming.DeleteClaim(output);
                         failures.Add((index, $"{name}: {result.Message}"));
                         progress?.Report(new AudioConversionUpdate(input.Id, AudioConversionState.Failed, 0, null, result.Message));
                         break;
@@ -305,46 +297,6 @@ public static class AudioConversion
         }
         return new AudioConversionReport([.. outputs.OrderBy(o => o.Index).Select(o => o.Path)],
             [.. failures.OrderBy(f => f.Index).Select(f => f.Message)], cancelled, DateTime.UtcNow - started);
-    }
-
-    /// <summary>
-    /// <see cref="OutputPathFor"/>, created as an empty file at once so nothing else picks it while ffmpeg starts (ffmpeg
-    /// runs with -y). Never the source itself.
-    /// </summary>
-    private static string ClaimOutput(string source, AudioConversionOptions options, HashSet<string> claimed)
-    {
-        var full = Path.GetFullPath(source);
-        while (true)
-        {
-            var candidate = OutputPathFor(source, options, c => claimed.Contains(c) || string.Equals(Path.GetFullPath(c), full,
-                Platforms.Platform.Current.PathComparison));
-            try
-            {
-                new FileStream(candidate, FileMode.CreateNew).Dispose();
-                return candidate;
-            }
-            catch (IOException) when (File.Exists(candidate) || Directory.Exists(candidate))
-            {
-                // Taken since it was picked; the next try numbers past it.
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                throw new ExportPlanException($"Can't save {Path.GetFileName(candidate)}: {ex.Message}");
-            }
-        }
-    }
-
-    /// <summary>Removes a claimed output that nothing was written to (the runner removes what ffmpeg wrote).</summary>
-    private static void DeleteClaim(string output)
-    {
-        try
-        {
-            if (new FileInfo(output) is { Exists: true, Length: 0 })
-                File.Delete(output);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-        }
     }
 
     private static readonly ConcurrentDictionary<string, Task<IReadOnlySet<string>>> EncoderCache = new();
@@ -387,11 +339,5 @@ public static class AudioConversion
                 encoders.Add(parts[1]);
         }
         return encoders;
-    }
-
-    /// <summary>Passes reports on at once, on the reporting thread.</summary>
-    private sealed class Relay(Action<ExportProgress> report) : IProgress<ExportProgress>
-    {
-        public void Report(ExportProgress value) => report(value);
     }
 }

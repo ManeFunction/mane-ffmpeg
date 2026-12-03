@@ -46,13 +46,8 @@ public class SourceCatalogTests(FfmpegFixture media) : IClassFixture<FfmpegFixtu
         var first = await catalog.AudioBreaksAsync(source, null, CancellationToken.None);
         // The second time it's the kept scan, so nothing is read and no progress is reported.
         var reports = 0;
-        Assert.Same(first, await catalog.AudioBreaksAsync(source, new SyncProgress(_ => reports++), CancellationToken.None));
+        Assert.Same(first, await catalog.AudioBreaksAsync(source, new SyncProgress<double>(_ => reports++), CancellationToken.None));
         Assert.Equal(0, reports);
-    }
-
-    private sealed class SyncProgress(Action<double> report) : IProgress<double>
-    {
-        public void Report(double value) => report(value);
     }
 
     [FfmpegFact]
