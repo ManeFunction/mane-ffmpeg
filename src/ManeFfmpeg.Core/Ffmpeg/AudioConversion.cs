@@ -349,21 +349,32 @@ public static class AudioConversion
 
     private static readonly ConcurrentDictionary<string, Task<IReadOnlySet<string>>> EncoderCache = new();
 
-    /// <summary>The audio encoders <paramref name="tools"/>' ffmpeg has (asked once per ffmpeg); empty when it can't be asked.</summary>
-    public static Task<IReadOnlySet<string>> AudioEncodersAsync(FfmpegTools tools) =>
-        EncoderCache.GetOrAdd(tools.Ffmpeg, async ffmpeg =>
+    /// <summary>
+    /// The audio encoders <paramref name="tools"/>' ffmpeg has (asked once per ffmpeg); empty when it can't be asked,
+    /// which isn't kept, so the next call asks again.
+    /// </summary>
+    public static async Task<IReadOnlySet<string>> AudioEncodersAsync(FfmpegTools tools)
+    {
+        var task = EncoderCache.GetOrAdd(tools.Ffmpeg, ListAudioEncodersAsync);
+        var encoders = await task;
+        if (encoders.Count == 0)
+            EncoderCache.TryRemove(new KeyValuePair<string, Task<IReadOnlySet<string>>>(tools.Ffmpeg, task));
+        return encoders;
+    }
+
+    private static async Task<IReadOnlySet<string>> ListAudioEncodersAsync(string ffmpeg)
+    {
+        try
         {
-            try
-            {
-                var result = await Cli.Wrap(ffmpeg).WithArguments(["-hide_banner", "-encoders"])
-                    .WithValidation(CommandResultValidation.None).ExecuteBufferedAsync();
-                return ParseAudioEncoders(result.StandardOutput);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                return new HashSet<string>();
-            }
-        });
+            var result = await Cli.Wrap(ffmpeg).WithArguments(["-hide_banner", "-encoders"])
+                .WithValidation(CommandResultValidation.None).ExecuteBufferedAsync();
+            return ParseAudioEncoders(result.StandardOutput);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return new HashSet<string>();
+        }
+    }
 
     /// <summary>The audio encoders in <c>ffmpeg -encoders</c>' output (" A....D libmp3lame  …").</summary>
     internal static IReadOnlySet<string> ParseAudioEncoders(string text)
