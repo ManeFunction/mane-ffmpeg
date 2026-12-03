@@ -21,6 +21,9 @@ public interface IMediaAnalyzers
 
     /// <summary>Null while ffmpeg isn't available.</summary>
     KeyframeService? Keyframes { get; }
+
+    /// <summary>Null while ffmpeg isn't available.</summary>
+    AudioBreakService? AudioBreaks { get; }
 }
 
 /// <summary>
@@ -103,6 +106,18 @@ public sealed class SourceCatalog(IMediaAnalyzers analyzers)
         var keyframes = await service.GetAsync(source.Path, info);
         Changed?.Invoke(source.Id);
         return keyframes;
+    }
+
+    /// <summary>
+    /// The audio breaks of the source's chosen audio stream (Repair de-sync), scanned if that hasn't happened yet for
+    /// this version of the file.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The source isn't analyzed, has no audio, or ffprobe failed.</exception>
+    public Task<AudioBreakReport> AudioBreaksAsync(SourceMedia source, IProgress<double>? progress, CancellationToken ct)
+    {
+        if (Info(source.Id) is not { } info || Audio(source) is not { } stream || analyzers.AudioBreaks is not { } service)
+            throw new InvalidOperationException($"\"{source.DisplayName}\" hasn't been analyzed.");
+        return service.GetAsync(source.Path, info, stream, progress, ct);
     }
 
     /// <summary>

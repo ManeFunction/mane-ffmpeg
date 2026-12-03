@@ -198,6 +198,35 @@ public sealed class AudioBreakDetector
 /// Reads an audio stream's packet timestamps and hashes with ffprobe and finds its <see cref="AudioBreak"/>s and
 /// replays; for each replay it then looks for the replayed picture (<see cref="VideoReplayScanner"/>).
 /// </summary>
+/// <summary>
+/// Audio break scans (<see cref="AudioBreakScanner"/>) of a file's audio streams, kept per file version and stream, so
+/// repairing again is instant. Belongs to one set of tools: new tools start with none.
+/// </summary>
+public sealed class AudioBreakService(FfmpegTools tools)
+{
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, AudioBreakReport> _cache = new();
+
+    /// <summary>The stream's scan, if it was scanned already.</summary>
+    public AudioBreakReport? TryGet(string path, MediaInfo media, AudioStreamInfo stream) =>
+        _cache.TryGetValue(Key(path, media, stream), out var report) ? report : null;
+
+    /// <summary>The stream's scan: the kept one, or a new one (<paramref name="progress"/> reports only a new one).</summary>
+    /// <exception cref="InvalidOperationException">ffprobe failed; the message holds its error output.</exception>
+    public async Task<AudioBreakReport> GetAsync(string path, MediaInfo media, AudioStreamInfo stream,
+        IProgress<double>? progress, CancellationToken ct)
+    {
+        var key = Key(path, media, stream);
+        if (_cache.TryGetValue(key, out var kept))
+            return kept;
+        var report = await new AudioBreakScanner(tools).ScanAsync(path, media, stream, progress, ct);
+        _cache[key] = report;
+        return report;
+    }
+
+    // A file replaced in place gets a new stamp when probed again, so it is scanned again.
+    private static string Key(string path, MediaInfo media, AudioStreamInfo stream) => $"{path}\n{media.Stamp}\n{stream.Index}";
+}
+
 public sealed class AudioBreakScanner(FfmpegTools tools)
 {
     /// <param name="progress">The fraction of the file read so far.</param>

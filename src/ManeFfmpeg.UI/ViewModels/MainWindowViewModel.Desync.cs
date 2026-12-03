@@ -9,12 +9,11 @@ namespace ManeFfmpeg.UI.ViewModels;
 /// <summary>
 /// Repair de-sync (Tools menu): reads the packet timestamps of every video's audio the timeline plays, finds the places
 /// where they disagree with the samples (gaps, bursts of re-sent audio) and cuts the clips around them
-/// (<see cref="DesyncRepair"/>), as one undoable edit. Scans are kept per file version, so repairing again is instant.
+/// (<see cref="DesyncRepair"/>), as one undoable edit. Scans are kept per file version (<see cref="AudioBreakService"/>),
+/// so repairing again is instant.
 /// </summary>
 public sealed partial class MainWindowViewModel
 {
-    private readonly Dictionary<string, AudioBreakReport> _audioBreaks = [];
-
     public bool IsRepairingDesync => ToolSlot.IsRunning(ToolKind.DesyncRepair);
 
     public string RepairDesyncText => IsRepairingDesync
@@ -44,7 +43,7 @@ public sealed partial class MainWindowViewModel
             return;
         }
         await _app.ToolsLocated;
-        if (_app.Tools is not { } tools)
+        if (_app.Tools is null)
         {
             StatusMessage = _app.ToolsError;
             return;
@@ -73,15 +72,10 @@ public sealed partial class MainWindowViewModel
         {
             for (var i = 0; i < sources.Count; i++)
             {
-                var (source, info, stream) = sources[i];
-                var key = $"{source.Path}\n{info!.Stamp}\n{stream!.Index}";
-                if (!_audioBreaks.TryGetValue(key, out var report))
-                {
-                    var done = i;
-                    var progress = new Progress<double>(p => tool.Progress = (done + p) / sources.Count);
-                    report = await new AudioBreakScanner(tools).ScanAsync(source.Path, info, stream, progress, tool.Token);
-                    _audioBreaks[key] = report;
-                }
+                var source = sources[i].Source;
+                var done = i;
+                var progress = new Progress<double>(p => tool.Progress = (done + p) / sources.Count);
+                var report = await _catalog.AudioBreaksAsync(source, progress, tool.Token);
                 reports[source.Id] = report;
                 // Cuts follow keyframe snapping like any split, so the keyframes must be known first.
                 if (SnapToKeyframes && report.Count > 0)

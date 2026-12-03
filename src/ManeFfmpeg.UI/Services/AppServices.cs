@@ -22,6 +22,7 @@ public sealed class AppServices : IMediaAnalyzers
     public string? ToolsError { get; private set; }
     public KeyframeService? Keyframes { get; private set; }
     public WaveformService? Waveforms { get; private set; }
+    public AudioBreakService? AudioBreaks { get; private set; }
 
     public bool MpvAvailable => MpvLibrary.IsLoaded;
 
@@ -53,6 +54,7 @@ public sealed class AppServices : IMediaAnalyzers
         {
             Keyframes = tools is null ? null : new KeyframeService(tools);
             Waveforms = tools is null ? null : new WaveformService(tools);
+            AudioBreaks = tools is null ? null : new AudioBreakService(tools);
             _probes.Clear();
         }
         _toolsLocated.TrySetResult();

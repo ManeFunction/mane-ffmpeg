@@ -13,6 +13,7 @@ public class SourceCatalogTests(FfmpegFixture media) : IClassFixture<FfmpegFixtu
         public Task<MediaInfo> ProbeAsync(string path) => new Ffprobe(tools).ProbeAsync(path);
         public WaveformService? Waveforms { get; } = new(tools);
         public KeyframeService? Keyframes { get; } = new(tools);
+        public AudioBreakService? AudioBreaks { get; } = new(tools);
     }
 
     private static SourceCatalog Catalog() => new(new Analyzers(FfmpegFixture.Tools!));
@@ -33,6 +34,25 @@ public class SourceCatalogTests(FfmpegFixture media) : IClassFixture<FfmpegFixtu
         Assert.Equal(12, catalog.Info("s")!.Duration.TotalSeconds, 0);
         Assert.Contains("s", catalog.Media.Keys);
         Assert.All(changed, id => Assert.Equal("s", id));
+    }
+
+    [FfmpegFact]
+    public async Task Audio_breaks_are_scanned_once_per_file_version()
+    {
+        var catalog = Catalog();
+        var source = new SourceMedia { Id = "g", Path = media.Sync30 };
+        catalog.Sync([source], []);
+        await Wait.Until(() => catalog.Status("g") == SourceStatus.Ready, "the file to be analyzed");
+        var first = await catalog.AudioBreaksAsync(source, null, CancellationToken.None);
+        // The second time it's the kept scan, so nothing is read and no progress is reported.
+        var reports = 0;
+        Assert.Same(first, await catalog.AudioBreaksAsync(source, new SyncProgress(_ => reports++), CancellationToken.None));
+        Assert.Equal(0, reports);
+    }
+
+    private sealed class SyncProgress(Action<double> report) : IProgress<double>
+    {
+        public void Report(double value) => report(value);
     }
 
     [FfmpegFact]
