@@ -250,6 +250,10 @@
         <Style Selector=".audio ListBoxItem:selected:pressed /template/ ContentPresenter#PART_ContentPresenter, .audio ComboBoxItem:selected:pressed /template/ ContentPresenter#PART_ContentPresenter">
             <Setter Property="Background" Value="{StaticResource SaveAudioSelectedPressedBrush}" />
         </Style>
+        <!-- A focused text field's frame inside something marked .audio (the presets window on audio presets). -->
+        <Style Selector=".audio TextBox:focus /template/ Border#PART_BorderElement">
+            <Setter Property="BorderBrush" Value="{StaticResource SaveAudioBrush}" />
+        </Style>
         <!-- The split export button: [ Export |▼]. The halves share one rounded outline. -->
         <Style Selector="Button.export-main">
             <Setter Property="CornerRadius" Value="4,0,0,4" />
