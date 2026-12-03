@@ -550,13 +550,17 @@ public sealed partial class ExportViewModel : ViewModelBase, IDisposable
             ShowExportResult("Add audio files to the Audio tab first.", failed: true);
             return;
         }
+        // A file still being analyzed has no stream to convert yet; it isn't one that can't be read.
+        if (files.Any(f => f.Status == SourceStatus.Analyzing))
+        {
+            ShowExportResult("Some audio files are still being analyzed; try again in a moment.", failed: true);
+            return;
+        }
         var inputs = files.Select(f => (File: f, Input: ConversionInput(f))).ToList();
         var ready = inputs.Where(i => i.Input is not null).ToList();
         if (ready.Count == 0)
         {
-            ShowExportResult(files.Any(f => f.Status == SourceStatus.Analyzing)
-                ? "The audio files are still being analyzed; try again in a moment."
-                : "None of the audio files can be read.", failed: true);
+            ShowExportResult("None of the audio files can be read.", failed: true);
             return;
         }
         if (View is null)
