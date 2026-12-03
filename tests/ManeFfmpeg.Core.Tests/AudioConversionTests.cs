@@ -45,6 +45,56 @@ public class AudioConversionTests(FfmpegFixture media) : IClassFixture<FfmpegFix
         Assert.DoesNotContain("-ar", args);
     }
 
+    [Theory]
+    [InlineData("mp2", 16000, 160)]
+    [InlineData("mp2", 24000, 160)]
+    [InlineData("mp3", 8000, 64)]
+    [InlineData("mp3", 12000, 64)]
+    [InlineData("mp3", 22050, 160)]
+    public void LowRatesOfferOnlyTheBitratesTheyAllow(string formatId, int rate, int max)
+    {
+        var format = AudioConversion.Find(formatId)!;
+        Assert.Equal(max, format.MaxKbpsAt(rate));
+        Assert.All(format.QualitiesAt(rate), q => Assert.True(q.Kbps is null || q.Kbps <= max, q.Label));
+        Assert.Contains(format.QualitiesAt(rate), q => q.Kbps == max || (q.Kbps is null && formatId == "mp3"));
+        Assert.Null(format.MaxKbpsAt(44100));
+        Assert.Equal(format.Qualities, format.QualitiesAt(null));
+    }
+
+    [Fact]
+    public void AsTheSourceLowersABitrateTheSourcesRateDoesntAllow()
+    {
+        var input = new AudioConversionInput("a", "/music/in.wav", 0, TimeSpan.FromSeconds(1), SampleRate: 22050);
+        var args = AudioConversion.Arguments(input, Options("mp2", quality: 0), "/music/in.mp2");
+        Assert.Contains("160k", args);
+        Assert.DoesNotContain("384k", args);
+        // A rate that allows it keeps it.
+        Assert.Contains("384k", AudioConversion.Arguments(input, Options("mp2", quality: 0, rate: 48000), "/music/in.mp2"));
+    }
+
+    /// <summary>Every MP2 and MP3 quality offered at a low rate converts (MP2 refuses a bitrate the rate doesn't allow).</summary>
+    [FfmpegFact]
+    public async Task LowRateQualitiesConvert()
+    {
+        var tools = FfmpegFixture.Tools!;
+        var info = await new Ffprobe(tools).ProbeAsync(media.Tone);
+        var output = Path.Combine(media.Directory, "low-" + Guid.NewGuid().ToString("N")[..6]);
+        var failures = new List<string>();
+        foreach (var (id, rate) in new[] { ("mp2", 16000), ("mp2", 24000), ("mp3", 8000), ("mp3", 22050) })
+        {
+            var format = AudioConversion.Find(id)!;
+            foreach (var quality in format.QualitiesAt(rate))
+            {
+                var options = new AudioConversionOptions(format, quality, rate, 1, output, 1);
+                using var session = new ExportSession("Converting", "Test", _ => new MemoryStream());
+                var report = await AudioConversion.ConvertAsync(
+                    [new AudioConversionInput("x", media.Tone, info.AudioStreams[0].Index, info.Duration)], options, tools, session, null);
+                failures.AddRange(report.Failures.Select(f => $"{id} {rate} / {quality.Label}: {f}"));
+            }
+        }
+        Assert.Empty(failures);
+    }
+
     [Fact]
     public void ParsesAudioEncodersOnly()
     {

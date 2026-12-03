@@ -516,7 +516,7 @@ public sealed partial class ExportViewModel : ViewModelBase, IDisposable
     /// <summary>The file's audio to convert (its chosen stream), or null while it can't be read.</summary>
     private static AudioConversionInput? ConversionInput(SourceItemViewModel file) =>
         !file.IsProblem && file.Info is { } info && info.Audio(file.Source.AudioStreamIndex) is { } stream
-            ? new AudioConversionInput(file.Id, file.Path, stream.Index, info.Duration)
+            ? new AudioConversionInput(file.Id, file.Path, stream.Index, info.Duration, stream.SampleRate)
             : null;
 
     /// <summary>The options Convert audio was last confirmed with, or null before the first conversion.</summary>

@@ -6,7 +6,11 @@ using CliWrap.Buffered;
 namespace ManeFfmpeg.Core.Ffmpeg;
 
 /// <summary>One choice of a format's quality: the encoder it runs and that encoder's options ("-q:a 2").</summary>
-public sealed record AudioQuality(string Label, string Encoder, IReadOnlyList<string> Arguments);
+/// <param name="Kbps">The constant bitrate it asks for; null for a quality level or a lossless format.</param>
+public sealed record AudioQuality(string Label, string Encoder, IReadOnlyList<string> Arguments, int? Kbps = null);
+
+/// <summary>The highest bitrate a format allows at sample rates up to <paramref name="UpToRate"/>.</summary>
+public sealed record BitrateLimit(int UpToRate, int MaxKbps);
 
 /// <summary>
 /// A file type audio can be converted to: its extension and the qualities it offers (bitrates, VBR levels, bit
@@ -20,9 +24,21 @@ public sealed record AudioFormat(
     string QualityName,
     IReadOnlyList<AudioQuality> Qualities,
     int DefaultQuality,
-    IReadOnlyList<int>? SampleRates = null)
+    IReadOnlyList<int>? SampleRates = null,
+    IReadOnlyList<BitrateLimit>? BitrateLimits = null)
 {
     public string DisplayName => $"{Name} (.{Extension})";
+
+    /// <summary>The highest bitrate the format allows at <paramref name="rate"/>; null: no limit, or the rate isn't known.</summary>
+    public int? MaxKbpsAt(int? rate) =>
+        rate is > 0 && BitrateLimits?.Where(l => rate <= l.UpToRate).MinBy(l => l.UpToRate) is { } limit ? limit.MaxKbps : null;
+
+    /// <summary>
+    /// The qualities that work at <paramref name="rate"/> (null: as the source, where all are offered and a bitrate is
+    /// lowered to what the source's rate allows).
+    /// </summary>
+    public IReadOnlyList<AudioQuality> QualitiesAt(int? rate) =>
+        MaxKbpsAt(rate) is { } max ? [.. Qualities.Where(q => q.Kbps is null || q.Kbps <= max)] : Qualities;
 
     /// <summary>The encoders this format's qualities run.</summary>
     public IEnumerable<string> Encoders => Qualities.Select(q => q.Encoder).Distinct();
@@ -39,8 +55,8 @@ public sealed record AudioConversionOptions(
     string? OutputFolder,
     int Parallel);
 
-/// <summary>A file to convert: its audio stream (ffmpeg's absolute stream index) and length, for progress.</summary>
-public sealed record AudioConversionInput(string Id, string Path, int StreamIndex, TimeSpan Duration);
+/// <summary>A file to convert: its audio stream (ffmpeg's absolute stream index), length (for progress) and sample rate (0: unknown).</summary>
+public sealed record AudioConversionInput(string Id, string Path, int StreamIndex, TimeSpan Duration, int SampleRate = 0);
 
 public enum AudioConversionState
 {
@@ -67,8 +83,11 @@ public static class AudioConversion
     private static readonly int[] CommonRates = [8000, 11025, 16000, 22050, 24000, 32000, 44100, 48000, 88200, 96000, 176400, 192000];
     private static readonly int[] Mpeg1Rates = [8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000];
 
+    /// <summary>MPEG audio below 32 kHz is MPEG-2 (at most 160 kbps), below 16 kHz MPEG-2.5 (at most 64 kbps, MP3 only).</summary>
+    private static readonly BitrateLimit[] MpegLimits = [new(12000, 64), new(24000, 160)];
+
     private static AudioQuality Bitrate(string encoder, int kbps, string? note = null) =>
-        new(note is null ? $"{kbps} kbps" : $"{kbps} kbps ({note})", encoder, ["-b:a", $"{kbps}k"]);
+        new(note is null ? $"{kbps} kbps" : $"{kbps} kbps ({note})", encoder, ["-b:a", $"{kbps}k"], kbps);
 
     private static AudioQuality Pcm(string label, string encoder) => new(label, encoder, []);
 
@@ -86,7 +105,7 @@ public static class AudioConversion
             Bitrate("libmp3lame", 192, "CBR"),
             Bitrate("libmp3lame", 128, "CBR"),
             Bitrate("libmp3lame", 96, "CBR"),
-        ], 1, Mpeg1Rates),
+        ], 1, Mpeg1Rates, MpegLimits),
         new("aac", "AAC", "m4a", false, "Bitrate",
         [
             Bitrate("aac", 320), Bitrate("aac", 256), Bitrate("aac", 192), Bitrate("aac", 160), Bitrate("aac", 128), Bitrate("aac", 96),
@@ -120,8 +139,8 @@ public static class AudioConversion
         ], 3, [32000, 44100, 48000]),
         new("mp2", "MP2", "mp2", false, "Bitrate",
         [
-            Bitrate("mp2", 384), Bitrate("mp2", 320), Bitrate("mp2", 256), Bitrate("mp2", 192), Bitrate("mp2", 128),
-        ], 3, [16000, 22050, 24000, 32000, 44100, 48000]),
+            Bitrate("mp2", 384), Bitrate("mp2", 320), Bitrate("mp2", 256), Bitrate("mp2", 192), Bitrate("mp2", 160), Bitrate("mp2", 128),
+        ], 3, [16000, 22050, 24000, 32000, 44100, 48000], MpegLimits),
         new("flac", "FLAC", "flac", true, "Compression",
         [
             new("Level 0 (fastest)", "flac", ["-compression_level", "0"]),
@@ -162,7 +181,12 @@ public static class AudioConversion
         {
             "-i", input.Path, "-map", $"0:{input.StreamIndex}", "-map_metadata", "0", "-c:a", options.Quality.Encoder,
         };
-        a.AddRange(options.Quality.Arguments);
+        // "As the source" at a rate the bitrate is too high for: the highest bitrate the rate allows (MP2 refuses a higher
+        // one; LAME silently lowers it).
+        if (options.Quality.Kbps is { } kbps && options.Format.MaxKbpsAt(options.SampleRate ?? input.SampleRate) is { } max && kbps > max)
+            a.AddRange(["-b:a", $"{max}k"]);
+        else
+            a.AddRange(options.Quality.Arguments);
         if (options.SampleRate is { } rate)
             a.AddRange(["-ar", rate.ToString(CultureInfo.InvariantCulture)]);
         if (options.Channels is { } channels)

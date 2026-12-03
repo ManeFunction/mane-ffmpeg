@@ -64,7 +64,8 @@ public sealed partial class ConvertAudioViewModel : ViewModelBase
     [NotifyCanExecuteChangedFor(nameof(ConvertCommand))]
     public partial AudioFormatChoice SelectedFormat { get; set; }
 
-    public IReadOnlyList<AudioQuality> Qualities => SelectedFormat.Format.Qualities;
+    /// <summary>The format's qualities that work at the chosen sample rate (MP3 and MP2 allow less bitrate below 32 kHz).</summary>
+    public IReadOnlyList<AudioQuality> Qualities => SelectedFormat.Format.QualitiesAt(SelectedSampleRate?.Value);
 
     public string QualityName => SelectedFormat.Format.QualityName;
 
@@ -81,7 +82,7 @@ public sealed partial class ConvertAudioViewModel : ViewModelBase
     ];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Summary))]
+    [NotifyPropertyChangedFor(nameof(Summary), nameof(Qualities))]
     public partial OptionalNumber? SelectedSampleRate { get; set; }
 
     [ObservableProperty]
@@ -131,10 +132,20 @@ public sealed partial class ConvertAudioViewModel : ViewModelBase
     partial void OnSelectedFormatChanged(AudioFormatChoice value)
     {
         var format = value.Format;
-        SelectedQuality = format.Qualities[Math.Clamp(format.DefaultQuality, 0, format.Qualities.Count - 1)];
         // A rate the new format takes is kept; otherwise "as the source", which ffmpeg fits to the encoder itself.
         var rate = SelectedSampleRate?.Value;
         SelectedSampleRate = SampleRates.FirstOrDefault(r => r.Value == rate) ?? SampleRates[0];
+        SelectedQuality = format.Qualities[Math.Clamp(format.DefaultQuality, 0, format.Qualities.Count - 1)];
+        FitQuality();
+    }
+
+    partial void OnSelectedSampleRateChanged(OptionalNumber? value) => FitQuality();
+
+    /// <summary>A quality the rate doesn't allow becomes the highest bitrate it does.</summary>
+    private void FitQuality()
+    {
+        if (SelectedQuality is { } quality && !Qualities.Contains(quality))
+            SelectedQuality = Qualities.Where(q => q.Kbps is not null).MaxBy(q => q.Kbps) ?? Qualities.FirstOrDefault();
     }
 
     private bool CanConvert => SelectedFormat.Available && SelectedQuality is not null
