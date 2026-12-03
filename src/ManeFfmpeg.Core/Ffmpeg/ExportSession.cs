@@ -78,7 +78,7 @@ public sealed class ExportSession : IDisposable
         }
     }
 
-    /// <summary>Runs one plan with ffmpeg (several may run at once) (paused at once if the session is), logging the command and the outcome.</summary>
+    /// <summary>Runs one plan with ffmpeg, logging the command and the outcome. Several may run at once; one started while the session is paused starts paused.</summary>
     public async Task<ExportResult> RunAsync(FfmpegTools tools, ExportPlan plan, IProgress<ExportProgress>? progress)
     {
         var runner = new ExportRunner(tools);
