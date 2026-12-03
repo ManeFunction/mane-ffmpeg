@@ -15,6 +15,14 @@ public sealed record FfmpegTools(string Ffmpeg, string Ffprobe, string VersionTe
     public static IReadOnlyList<string> Quiet { get; } = ["-nostdin", "-hide_banner", "-loglevel", "error"];
 
     public bool IsTooOld => Version is { } v && v < Minimum;
+
+    /// <summary>
+    /// Options that pass every decoded frame on with its own timestamp: <c>-fps_mode</c> from ffmpeg 5.1, the older
+    /// <c>-vsync</c> before (a version that can't be read is taken as new).
+    /// </summary>
+    public IReadOnlyList<string> PassthroughFrames => Version is { } v && v < new Version(5, 1)
+        ? ["-vsync", "passthrough"]
+        : ["-fps_mode", "passthrough"];
 }
 
 public static partial class FfmpegLocator
