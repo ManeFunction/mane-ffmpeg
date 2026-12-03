@@ -72,6 +72,8 @@ public sealed partial class MainWindowViewModel
                 Preview.FinishCropCommand.Execute(null);
             AudioDrag.Cancel();
         }
+        // The history refuses changes itself, whichever code path asks.
+        History.IsLocked = IsTimelineLocked;
         OnPropertyChanged(nameof(IsTimelineLocked));
         OnPropertyChanged(nameof(IsTimelineEditable));
         Preview.OnTimelineLockChanged();

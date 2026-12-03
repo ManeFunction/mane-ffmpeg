@@ -14,11 +14,17 @@ public sealed class UndoStack<T>(T initial, int capacity = 300) where T : class
 
     public event EventHandler? Changed;
 
-    /// <summary>Makes <paramref name="next"/> current and records the previous state. No-op if equal.</summary>
+    /// <summary>
+    /// The state is read-only (a tool works on it): commits, drag previews, undo, redo and rewinds change nothing.
+    /// Finishing or cancelling a drag, and starting over with <see cref="Reset"/>, still work.
+    /// </summary>
+    public bool IsLocked { get; set; }
+
+    /// <summary>Makes <paramref name="next"/> current and records the previous state. No-op if equal or locked.</summary>
     public bool Commit(T next)
     {
         EndGesture();
-        if (Equals(next, Current))
+        if (IsLocked || Equals(next, Current))
             return false;
         Record(Current);
         Current = next;
@@ -31,12 +37,16 @@ public sealed class UndoStack<T>(T initial, int capacity = 300) where T : class
     public bool InGesture => _gestureBase is not null;
 
     /// <summary>Starts a drag: later <see cref="ReplaceCurrent"/> calls collapse into one undo step.</summary>
-    public void BeginGesture() => _gestureBase ??= Current;
+    public void BeginGesture()
+    {
+        if (!IsLocked)
+            _gestureBase ??= Current;
+    }
 
     /// <summary>Replaces the current state without recording history (live drag previews).</summary>
     public void ReplaceCurrent(T state)
     {
-        if (Equals(state, Current))
+        if (IsLocked || Equals(state, Current))
             return;
         Current = state;
         Changed?.Invoke(this, EventArgs.Empty);
@@ -83,6 +93,8 @@ public sealed class UndoStack<T>(T initial, int capacity = 300) where T : class
         EndGesture();
         if (ReferenceEquals(checkpoint, Current))
             return true;
+        if (IsLocked)
+            return false;
         var node = _undo.Last;
         while (node is not null && !ReferenceEquals(node.Value, checkpoint))
             node = node.Previous;
@@ -100,7 +112,7 @@ public sealed class UndoStack<T>(T initial, int capacity = 300) where T : class
     public bool Undo()
     {
         EndGesture();
-        if (_undo.Last is not { } last)
+        if (IsLocked || _undo.Last is not { } last)
             return false;
         _undo.RemoveLast();
         _redo.Push(Current);
@@ -112,7 +124,7 @@ public sealed class UndoStack<T>(T initial, int capacity = 300) where T : class
     public bool Redo()
     {
         EndGesture();
-        if (!_redo.TryPop(out var next))
+        if (IsLocked || !_redo.TryPop(out var next))
             return false;
         _undo.AddLast(Current);
         Current = next;
