@@ -21,6 +21,12 @@
             <Setter Property="MinHeight" Value="30" />
             <Setter Property="Padding" Value="4,0,12,0" />
         </Style>
+        <Style Selector="Border#DropLine">
+            <Setter Property="Background" Value="{DynamicResource SystemControlHighlightAccentBrush}" />
+        </Style>
+        <Style Selector=".audio Border#DropLine">
+            <Setter Property="Background" Value="{StaticResource SaveAudioBrush}" />
+        </Style>
         <Style Selector="Button.move">
             <Setter Property="Padding" Value="8,0" />
             <Setter Property="VerticalAlignment" Value="Stretch" />
@@ -30,11 +36,12 @@
             <Setter Property="Height" Value="14" />
         </Style>
     </Window.Styles>
-    <DockPanel Margin="12">
+    <!-- On audio presets its accents are the green of the Extract audio mode they feed. -->
+    <DockPanel Margin="12" Classes.audio="{Binding IsAudio}">
         <!-- Video presets feed the Export button, audio presets its Extract audio mode. -->
         <TabStrip x:Name="KindTabs" Classes="kinds" DockPanel.Dock="Top" Margin="0,0,0,10" SelectedIndex="{Binding KindIndex}">
             <TabStripItem Content="Video" />
-            <TabStripItem Content="Audio" />
+            <TabStripItem Content="Audio" Classes="audio" />
         </TabStrip>
         <Grid ColumnDefinitions="270,*">
             <DockPanel Margin="0,0,12,0">
@@ -67,8 +74,7 @@
                             </ListBox.ItemTemplate>
                         </ListBox>
                         <!-- Where a dragged preset will land. -->
-                        <Border x:Name="DropLine" Height="2" VerticalAlignment="Top" IsVisible="False" IsHitTestVisible="False"
-                                Background="{DynamicResource SystemControlHighlightAccentBrush}" />
+                        <Border x:Name="DropLine" Height="2" VerticalAlignment="Top" IsVisible="False" IsHitTestVisible="False" />
                     </Panel>
                 </Border>
             </DockPanel>
@@ -108,7 +114,7 @@
                                 IsVisible="{Binding HasQuickActions}" ToolTip.Tip="{Binding QuickActionHint}" />
                         <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
                             <Button Content="Revert" Command="{Binding RevertCommand}" />
-                            <Button Classes="accent save" Command="{Binding SaveCommand}">
+                            <Button Classes="accent save" Classes.audio="{Binding IsAudio}" Command="{Binding SaveCommand}">
                                 <!-- Both labels are always laid out (one hidden by opacity), so the width doesn't change with the state. -->
                                 <Panel>
                                     <TextBlock Classes="unsaved" Text="Save preset" HorizontalAlignment="Center" />

@@ -82,6 +82,10 @@
             <SolidColorBrush x:Key="SaveAudioBrush" Color="#2E9A57" />
             <SolidColorBrush x:Key="SaveAudioPointerOverBrush" Color="#36AD63" />
             <SolidColorBrush x:Key="SaveAudioPressedBrush" Color="#27824A" />
+            <!-- Selected rows in audio lists and dropdowns: the green, as see-through as Fluent's accent selection. -->
+            <SolidColorBrush x:Key="SaveAudioSelectedBrush" Color="#2E9A57" Opacity="0.6" />
+            <SolidColorBrush x:Key="SaveAudioSelectedPointerOverBrush" Color="#2E9A57" Opacity="0.8" />
+            <SolidColorBrush x:Key="SaveAudioSelectedPressedBrush" Color="#2E9A57" Opacity="0.9" />
             <!-- The export button while it converts the Audio tab's files, and the dialog's and files' matching purple. -->
             <SolidColorBrush x:Key="ConvertAudioBrush" Color="#8B5CF6" />
             <SolidColorBrush x:Key="ConvertAudioPointerOverBrush" Color="#9B72F8" />
@@ -230,6 +234,21 @@
             <Setter Property="FontSize" Value="13" />
             <Setter Property="MinHeight" Value="30" />
             <Setter Property="Padding" Value="4,0,12,0" />
+        </Style>
+        <!-- Audio things select in the green of audio export, not the accent blue: an Audio tab's underline (Files panel,
+             presets window), and the selected row of a list or dropdown inside anything marked .audio (the Audio tab,
+             the presets window on audio presets, the preset dropdown in Extract audio mode). -->
+        <Style Selector="TabItem.audio /template/ Border#PART_SelectedPipe, TabStripItem.audio /template/ Border#PART_SelectedPipe">
+            <Setter Property="Background" Value="{StaticResource SaveAudioBrush}" />
+        </Style>
+        <Style Selector=".audio ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter, .audio ComboBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource SaveAudioSelectedBrush}" />
+        </Style>
+        <Style Selector=".audio ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter, .audio ComboBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource SaveAudioSelectedPointerOverBrush}" />
+        </Style>
+        <Style Selector=".audio ListBoxItem:selected:pressed /template/ ContentPresenter#PART_ContentPresenter, .audio ComboBoxItem:selected:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource SaveAudioSelectedPressedBrush}" />
         </Style>
         <!-- The split export button: [ Export |▼]. The halves share one rounded outline. -->
         <Style Selector="Button.export-main">

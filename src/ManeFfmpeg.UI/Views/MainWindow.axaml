@@ -38,7 +38,7 @@
                 <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto" RowDefinitions="Auto,Auto">
                     <TextBlock Grid.Column="0" Text="Preset" VerticalAlignment="Center" Classes="title" Margin="0,0,8,0" />
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" Margin="0,0,12,0">
-                        <ComboBox ItemsSource="{Binding Export.Presets}" SelectedItem="{Binding Export.SelectedPreset}" MinWidth="170"
+                        <ComboBox ItemsSource="{Binding Export.Presets}" SelectedItem="{Binding Export.SelectedPreset}" Classes.audio="{Binding Export.IsAudioMode}" MinWidth="170"
                                   IsEnabled="{Binding Export.UsesPresets}">
                             <ComboBox.ItemTemplate>
                                 <DataTemplate x:DataType="model:Preset">
@@ -190,7 +190,7 @@
                                         </ListBox>
                                     </Panel>
                                 </TabItem>
-                                <TabItem Header="Audio">
+                                <TabItem Header="Audio" Classes="audio">
                                     <Panel>
                                         <TextBlock Text="Drop audio files here or use “Add audio…”, then drag one onto a clip to replace its sound."
                                                    Classes="dim" TextWrapping="Wrap"
