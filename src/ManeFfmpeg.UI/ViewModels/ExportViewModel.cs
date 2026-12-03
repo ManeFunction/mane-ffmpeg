@@ -254,8 +254,6 @@ public sealed partial class ExportViewModel : ViewModelBase, IDisposable
         InvalidatePlanPreview();
     }
 
-    partial void OnIsConvertingAudioChanged(bool value) => _owner.OnConvertingAudioChanged();
-
     [RelayCommand(CanExecute = nameof(IsIdle))]
     private void UseVideoMode()
     {
@@ -567,6 +565,13 @@ public sealed partial class ExportViewModel : ViewModelBase, IDisposable
         var dialog = new ConvertAudioViewModel(ready.Count, encoders, _app.Settings, Path.GetDirectoryName(ready[0].File.Path));
         if (await View.AskAudioConversionAsync(dialog) is not { } options)
             return;
+        // The project is read-only while files convert, so no other tool may be working on it.
+        var tool = _owner.ToolSlot.TryStart(ToolKind.ConvertAudio);
+        if (tool is null)
+        {
+            ShowExportResult(_owner.ToolSlot.Current!.BusyMessage, failed: true);
+            return;
+        }
 
         foreach (var (file, input) in inputs)
         {
@@ -633,6 +638,7 @@ public sealed partial class ExportViewModel : ViewModelBase, IDisposable
             IsExporting = false;
             IsExportPaused = false;
             IsConvertingAudio = false;
+            tool.Dispose();
             session.Dispose();
             _session = null;
             InvalidatePlanPreview();

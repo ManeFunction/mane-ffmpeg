@@ -4,22 +4,19 @@ using ManeFfmpeg.Core.Model;
 namespace ManeFfmpeg.UI.ViewModels;
 
 /// <summary>
-/// The timeline is read-only while a tool (the clipping check or the de-sync repair) works on the project: the project
-/// can't be edited (no commits, undo or redo, no dragging on the timeline), but it can still be played, seeked,
-/// zoomed and selected, and the Selection panel shows the selected clips' settings.
+/// The timeline is read-only while a tool (the clipping check, the de-sync repair or Convert audio) holds
+/// <see cref="ToolSlot"/>: the project can't be edited (no commits, undo or redo, no dragging on the timeline), but it can
+/// still be played, seeked, zoomed and selected, and the Selection panel shows the selected clips' settings.
 /// </summary>
 public sealed partial class MainWindowViewModel
 {
+    /// <summary>The one tool that may run at a time.</summary>
+    public ToolSlot ToolSlot { get; } = new();
+
     /// <summary>A tool is running, so the project can't be edited.</summary>
-    public bool IsTimelineLocked => IsScanningClipping || IsRepairingDesync || Export is { IsConvertingAudio: true };
+    public bool IsTimelineLocked => ToolSlot.IsBusy;
 
     public bool IsTimelineEditable => !IsTimelineLocked;
-
-    private string LockedMessage => IsScanningClipping
-        ? "The timeline is read-only while clipping is checked; cancel the check in Tools to edit."
-        : IsRepairingDesync
-            ? "The timeline is read-only while de-sync is repaired; cancel the repair in Tools to edit."
-            : "The project is read-only while audio files are converted; cancel the conversion to edit.";
 
     /// <summary>The Files panel was switched to the Audio tab by Convert audio (not by the user), so leaving it switches back.</summary>
     private bool _audioTabForConvert;
@@ -46,11 +43,24 @@ public sealed partial class MainWindowViewModel
             FilesTab = FileKind.Audio;
     }
 
-    internal void OnConvertingAudioChanged() => OnTimelineLockChanged();
+    private bool _wasLocked;
 
-    partial void OnIsScanningClippingChanged(bool value) => OnTimelineLockChanged();
-
-    partial void OnIsRepairingDesyncChanged(bool value) => OnTimelineLockChanged();
+    /// <summary>A tool started or ended, or its progress changed.</summary>
+    private void OnToolSlotChanged()
+    {
+        OnPropertyChanged(nameof(IsScanningClipping));
+        OnPropertyChanged(nameof(ClipScanText));
+        OnPropertyChanged(nameof(ClipScanEnabled));
+        OnPropertyChanged(nameof(IsRepairingDesync));
+        OnPropertyChanged(nameof(RepairDesyncText));
+        OnPropertyChanged(nameof(RepairDesyncEnabled));
+        OnPropertyChanged(nameof(ToolsText));
+        if (_wasLocked != IsTimelineLocked)
+        {
+            _wasLocked = IsTimelineLocked;
+            OnTimelineLockChanged();
+        }
+    }
 
     private void OnTimelineLockChanged()
     {
@@ -63,8 +73,6 @@ public sealed partial class MainWindowViewModel
         }
         OnPropertyChanged(nameof(IsTimelineLocked));
         OnPropertyChanged(nameof(IsTimelineEditable));
-        OnPropertyChanged(nameof(ClipScanEnabled));
-        OnPropertyChanged(nameof(RepairDesyncEnabled));
         Preview.OnTimelineLockChanged();
         foreach (var command in EditCommands)
             command.NotifyCanExecuteChanged();
@@ -87,7 +95,7 @@ public sealed partial class MainWindowViewModel
     {
         if (!IsTimelineLocked)
             return true;
-        StatusMessage = LockedMessage;
+        StatusMessage = ToolSlot.Current!.LockedMessage;
         return false;
     }
 }

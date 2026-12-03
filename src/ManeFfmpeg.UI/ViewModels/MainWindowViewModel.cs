@@ -46,6 +46,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable, IA
         _catalog.Changed += OnSourceAnalyzed;
         Timeline = new TimelineViewModel(this);
         _app.ToolsChanged += OnToolsChanged;
+        ToolSlot.Changed += OnToolSlotChanged;
         Sources.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasNoSources));
         AudioFiles.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasNoAudioFiles));
         Export = new ExportViewModel(this);
@@ -133,11 +134,16 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable, IA
     /// <summary>Shown under the Files panel while files can't be dropped from the file manager (an elevated app on Windows).</summary>
     public string? FileDropBlockedReason { get; } = Platform.Current.FileDropBlockedReason;
 
-    /// <summary>Records <paramref name="next"/> as an undoable edit; refused (with a status message) while the timeline is locked.</summary>
-    public void Commit(ProjectState next)
+    /// <summary>
+    /// Records <paramref name="next"/> as an undoable edit; refused (with a status message, returning false) while the
+    /// timeline is locked.
+    /// </summary>
+    public bool Commit(ProjectState next)
     {
-        if (EnsureEditable())
-            History.Commit(next);
+        if (!EnsureEditable())
+            return false;
+        History.Commit(next);
+        return true;
     }
 
     /// <summary>Commits an edit of the timeline alone.</summary>
@@ -531,8 +537,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable, IA
     public void Dispose()
     {
         _app.ToolsChanged -= OnToolsChanged;
-        _clipScan?.Cancel();
-        _desyncScan?.Cancel();
+        ToolSlot.Cancel();
         Export.Dispose();
         Preview.Dispose();
     }

@@ -1,5 +1,4 @@
 using System.Globalization;
-using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ManeFfmpeg.Core.Editing;
 using ManeFfmpeg.Core.Media;
@@ -14,25 +13,15 @@ namespace ManeFfmpeg.UI.ViewModels;
 /// </summary>
 public sealed partial class MainWindowViewModel
 {
-    private CancellationTokenSource? _desyncScan;
     private readonly Dictionary<string, AudioBreakReport> _audioBreaks = [];
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(RepairDesyncText))]
-    [NotifyPropertyChangedFor(nameof(RepairDesyncEnabled))]
-    [NotifyPropertyChangedFor(nameof(ToolsText))]
-    public partial bool IsRepairingDesync { get; set; }
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(RepairDesyncText))]
-    [NotifyPropertyChangedFor(nameof(ToolsText))]
-    public partial double DesyncProgress { get; set; }
+    public bool IsRepairingDesync => ToolSlot.IsRunning(ToolKind.DesyncRepair);
 
     public string RepairDesyncText => IsRepairingDesync
-        ? string.Create(CultureInfo.InvariantCulture, $"Checking audio {DesyncProgress * 100:0}%… ✕")
+        ? string.Create(CultureInfo.InvariantCulture, $"Checking audio {ToolSlot.Current!.Progress * 100:0}%… ✕")
         : "Repair de-sync";
 
-    public bool RepairDesyncEnabled => IsRepairingDesync || (HasClips && !IsScanningClipping);
+    public bool RepairDesyncEnabled => IsRepairingDesync || (HasClips && !ToolSlot.IsBusy);
 
     public const string RepairDesyncTip =
         "Find places where a video's audio timestamps break (gaps, or audio squeezed in twice, as recorders do after a hiccup) " +
@@ -44,13 +33,16 @@ public sealed partial class MainWindowViewModel
     [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task RepairDesync()
     {
-        if (_desyncScan is { } running)
+        if (IsRepairingDesync)
         {
-            running.Cancel();
+            ToolSlot.Cancel();
             return;
         }
-        if (IsScanningClipping)
+        if (ToolSlot.Current is { } busy)
+        {
+            StatusMessage = busy.BusyMessage;
             return;
+        }
         await _app.ToolsLocated;
         if (_app.Tools is not { } tools)
         {
@@ -68,10 +60,13 @@ public sealed partial class MainWindowViewModel
             return;
         }
 
-        using var cts = new CancellationTokenSource();
-        _desyncScan = cts;
-        DesyncProgress = 0;
-        IsRepairingDesync = true;
+        // Another tool may have started while the tools were located.
+        var tool = ToolSlot.TryStart(ToolKind.DesyncRepair);
+        if (tool is null)
+        {
+            StatusMessage = ToolSlot.Current!.BusyMessage;
+            return;
+        }
         StatusMessage = "Checking the audio timestamps… The timeline is read-only until it finishes.";
         var reports = new Dictionary<string, AudioBreakReport>();
         try
@@ -83,14 +78,14 @@ public sealed partial class MainWindowViewModel
                 if (!_audioBreaks.TryGetValue(key, out var report))
                 {
                     var done = i;
-                    var progress = new Progress<double>(p => DesyncProgress = (done + p) / sources.Count);
-                    report = await new AudioBreakScanner(tools).ScanAsync(source.Path, info, stream, progress, cts.Token);
+                    var progress = new Progress<double>(p => tool.Progress = (done + p) / sources.Count);
+                    report = await new AudioBreakScanner(tools).ScanAsync(source.Path, info, stream, progress, tool.Token);
                     _audioBreaks[key] = report;
                 }
                 reports[source.Id] = report;
                 // Cuts follow keyframe snapping like any split, so the keyframes must be known first.
                 if (SnapToKeyframes && report.Count > 0)
-                    await _catalog.KeyframesAsync(source).WaitAsync(cts.Token);
+                    await _catalog.KeyframesAsync(source).WaitAsync(tool.Token);
             }
         }
         catch (OperationCanceledException)
@@ -105,14 +100,13 @@ public sealed partial class MainWindowViewModel
         }
         finally
         {
-            _desyncScan = null;
-            IsRepairingDesync = false;
+            tool.Dispose();
         }
 
         // The project may have changed while scanning; the repair works on it as it is now.
         var (timeline, fixes) = DesyncRepair.Apply(State.Timeline, reports.GetValueOrDefault, GridOf);
-        if (fixes.Count > 0)
-            Commit(State with { Timeline = timeline });
+        if (fixes.Count > 0 && !Commit(State with { Timeline = timeline }))
+            return;
         StatusMessage = DesyncMessage(fixes, reports.Values.Sum(r => r.Count),
             reports.Values.Select(r => r.Unchecked).FirstOrDefault(u => u is not null));
     }

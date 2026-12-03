@@ -15,7 +15,6 @@ namespace ManeFfmpeg.UI.ViewModels;
 /// </summary>
 public sealed partial class MainWindowViewModel
 {
-    private CancellationTokenSource? _clipScan;
     private ProjectState? _clipScanState;
 
     /// <summary>The last scan's clipped stretches, in timeline time; empty before any scan.</summary>
@@ -35,25 +34,16 @@ public sealed partial class MainWindowViewModel
     /// <summary>The timeline shows marks from a scan, so the button clears them.</summary>
     public bool HasClipMarks => ClipMarks.Count > 0;
 
-    /// <summary>Scanning needs clips and no de-sync repair running; clearing stays possible even after every clip is deleted.</summary>
-    public bool ClipScanEnabled => IsScanningClipping || HasClipMarks || (HasClips && !IsRepairingDesync);
+    /// <summary>Scanning needs clips and no other tool running; clearing stays possible even after every clip is deleted.</summary>
+    public bool ClipScanEnabled => IsScanningClipping || HasClipMarks || (HasClips && !ToolSlot.IsBusy);
 
     /// <summary>The marks describe the project as it is now (nothing changed since the scan).</summary>
     public bool ClipMarksCurrent => ReferenceEquals(_clipScanState, State) || Equals(_clipScanState, State);
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ClipScanText))]
-    [NotifyPropertyChangedFor(nameof(ClipScanEnabled))]
-    [NotifyPropertyChangedFor(nameof(ToolsText))]
-    public partial bool IsScanningClipping { get; set; }
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ClipScanText))]
-    [NotifyPropertyChangedFor(nameof(ToolsText))]
-    public partial double ClipScanProgress { get; set; }
+    public bool IsScanningClipping => ToolSlot.IsRunning(ToolKind.ClippingCheck);
 
     public string ClipScanText => IsScanningClipping
-        ? string.Create(CultureInfo.InvariantCulture, $"Scanning {ClipScanProgress * 100:0}%… ✕")
+        ? string.Create(CultureInfo.InvariantCulture, $"Scanning {ToolSlot.Current!.Progress * 100:0}%… ✕")
         : HasClipMarks ? "Clear clipping" : "Check clipping";
 
     public string ClipScanTip => HasClipMarks
@@ -65,9 +55,9 @@ public sealed partial class MainWindowViewModel
     [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task ScanClipping()
     {
-        if (_clipScan is { } running)
+        if (IsScanningClipping)
         {
-            running.Cancel();
+            ToolSlot.Cancel();
             return;
         }
         if (HasClipMarks)
@@ -77,8 +67,11 @@ public sealed partial class MainWindowViewModel
             StatusMessage = "Clipping marks cleared.";
             return;
         }
-        if (IsRepairingDesync)
+        if (ToolSlot.Current is { } busy)
+        {
+            StatusMessage = busy.BusyMessage;
             return;
+        }
         await _app.ToolsLocated;
         if (_app.Tools is not { } tools)
         {
@@ -102,15 +95,17 @@ public sealed partial class MainWindowViewModel
             return;
         }
 
-        using var cts = new CancellationTokenSource();
-        _clipScan = cts;
-        ClipScanProgress = 0;
-        IsScanningClipping = true;
+        var tool = ToolSlot.TryStart(ToolKind.ClippingCheck);
+        if (tool is null)
+        {
+            StatusMessage = ToolSlot.Current!.BusyMessage;
+            return;
+        }
         StatusMessage = "Checking the mix for clipping… The timeline is read-only until it finishes.";
         var started = DateTime.UtcNow;
         try
         {
-            var report = await new ClippingScanner(tools).ScanAsync(plan, new Progress<double>(p => ClipScanProgress = p), cts.Token);
+            var report = await new ClippingScanner(tools).ScanAsync(plan, new Progress<double>(p => tool.Progress = p), tool.Token);
             ClipMarks = report.Ranges;
             _clipScanState = state;
             Timeline.Invalidate();
@@ -126,8 +121,7 @@ public sealed partial class MainWindowViewModel
         }
         finally
         {
-            _clipScan = null;
-            IsScanningClipping = false;
+            tool.Dispose();
         }
     }
 
@@ -143,7 +137,8 @@ public sealed partial class MainWindowViewModel
 
     private void ForgetClipMarks()
     {
-        _clipScan?.Cancel();
+        if (IsScanningClipping)
+            ToolSlot.Cancel();
         ClipMarks = [];
         _clipScanState = null;
     }
