@@ -71,7 +71,9 @@ public static class DesyncRepair
                 continue;
             }
             var grid = grids(clip.SourceId) ?? CutGrid.Unknown(clip);
-            foreach (var part in Replays(clip, report.Replays, grid, fixes, start))
+            var (parts, replayFixes) = Replays(clip, report.Replays, grid, start);
+            fixes.AddRange(replayFixes);
+            foreach (var part in parts)
             {
                 Clip? rest = part;
                 var restStart = start;
@@ -101,9 +103,10 @@ public static class DesyncRepair
     /// <summary>An in point this close after a replay's picture lets the repeated picture be cut out.</summary>
     private static readonly TimeSpan RemoveSlack = TimeSpan.FromMilliseconds(100);
 
-    /// <summary>The clip with its replays repaired: the parts it becomes, in order.</summary>
-    private static List<Clip> Replays(Clip clip, IReadOnlyList<ReplayEvent> events, CutGrid grid, List<DesyncFix> fixes, TimeSpan start)
+    /// <summary>The clip with its replays repaired: the parts it becomes, in order, and what was repaired.</summary>
+    private static (List<Clip> Parts, List<DesyncFix> Fixes) Replays(Clip clip, IReadOnlyList<ReplayEvent> events, CutGrid grid, TimeSpan start)
     {
+        var fixes = new List<DesyncFix>();
         // The picture's times are measured; on the clip's grid they are whole frames.
         var significant = events.Where(e => e.Slip.Duration() >= TimeSpan.FromMilliseconds(1))
             .Select(e => e with { VideoStart = grid.SnapOutPoint(e.VideoStart), VideoEnd = grid.SnapOutPoint(e.VideoEnd) })
@@ -143,7 +146,7 @@ public static class DesyncRepair
             rest = rest with { Id = keep ? Ids.New() : rest.Id, In = cut, AudioOffset = offset };
         }
         parts.Add(rest);
-        return parts;
+        return (parts, fixes);
     }
 
     /// <summary>The clips a repair finished, the rest of the clip (which may hold more breaks) and what it did.</summary>
