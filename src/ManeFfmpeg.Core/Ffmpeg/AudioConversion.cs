@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using CliWrap;
 using CliWrap.Buffered;
+using ManeFfmpeg.Core.Persistence;
 
 namespace ManeFfmpeg.Core.Ffmpeg;
 
@@ -28,6 +29,9 @@ public sealed record AudioFormat(
     IReadOnlyList<BitrateLimit>? BitrateLimits = null)
 {
     public string DisplayName => $"{Name} (.{Extension})";
+
+    /// <summary>The sample rates offered for it: its encoders' own, else the common ones.</summary>
+    public IReadOnlyList<int> OfferedSampleRates => SampleRates ?? AudioConversion.CommonRates;
 
     /// <summary>The highest bitrate the format allows at <paramref name="rate"/>; null: no limit, or the rate isn't known.</summary>
     public int? MaxKbpsAt(int? rate) =>
@@ -78,7 +82,8 @@ public static class AudioConversion
 {
     public const int MaxParallel = 16;
 
-    private static readonly int[] CommonRates = [8000, 11025, 16000, 22050, 24000, 32000, 44100, 48000, 88200, 96000, 176400, 192000];
+    /// <summary>The sample rates offered for a format whose encoders take any.</summary>
+    public static IReadOnlyList<int> CommonRates { get; } = [8000, 11025, 16000, 22050, 24000, 32000, 44100, 48000, 88200, 96000, 176400, 192000];
     private static readonly int[] Mpeg1Rates = [8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000];
 
     /// <summary>MPEG audio below 32 kHz is MPEG-2 (at most 160 kbps), below 16 kHz MPEG-2.5 (at most 64 kbps, MP3 only).</summary>
@@ -171,6 +176,40 @@ public static class AudioConversion
     ];
 
     public static AudioFormat? Find(string? id) => Formats.FirstOrDefault(f => f.Id == id);
+
+    /// <summary>How many files may convert at once on this machine: one per core, at most <see cref="MaxParallel"/>.</summary>
+    public static int ParallelLimit { get; } = Math.Clamp(Environment.ProcessorCount, 1, MaxParallel);
+
+    /// <summary>A saved number of files at once, fitted to this machine; 0 (never chosen): half the cores, at most 4.</summary>
+    public static int FitParallel(int saved) =>
+        saved > 0 ? Math.Min(saved, ParallelLimit) : Math.Clamp(Environment.ProcessorCount / 2, 1, 4);
+
+    /// <summary>
+    /// The options a saved choice stands for (a quality that's gone, or that its sample rate doesn't allow, becomes the
+    /// format's default); null before the first conversion or when its format is gone.
+    /// </summary>
+    public static AudioConversionOptions? FromChoice(AudioConversionChoice? choice)
+    {
+        if (choice is null || Find(choice.FormatId) is not { } format)
+            return null;
+        var rate = choice.SampleRate is { } r && format.OfferedSampleRates.Contains(r) ? r : (int?)null;
+        var qualities = format.QualitiesAt(rate);
+        var quality = qualities.FirstOrDefault(q => q.Label == choice.Quality)
+            ?? (qualities.Contains(format.Qualities[format.DefaultQuality]) ? format.Qualities[format.DefaultQuality] : qualities[0]);
+        return new AudioConversionOptions(format, quality, rate, choice.Channels is 1 or 2 ? choice.Channels : null,
+            choice.OutputFolder, FitParallel(choice.Parallel));
+    }
+
+    /// <summary>The options as they are saved, for the next conversion to start from.</summary>
+    public static AudioConversionChoice ToChoice(AudioConversionOptions options) => new()
+    {
+        FormatId = options.Format.Id,
+        Quality = options.Quality.Label,
+        SampleRate = options.SampleRate,
+        Channels = options.Channels,
+        OutputFolder = options.OutputFolder,
+        Parallel = options.Parallel,
+    };
 
     /// <summary>The ffmpeg arguments converting <paramref name="input"/> to <paramref name="output"/>.</summary>
     public static IReadOnlyList<string> Arguments(AudioConversionInput input, AudioConversionOptions options, string output)

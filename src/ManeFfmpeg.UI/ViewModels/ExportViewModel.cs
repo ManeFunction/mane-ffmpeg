@@ -505,18 +505,9 @@ public sealed partial class ExportViewModel : ViewModelBase, IDisposable
             ? new AudioConversionInput(file.Id, file.Path, stream.Index, info.Duration, stream.SampleRate)
             : null;
 
-    /// <summary>The options Convert audio was last confirmed with, or null before the first conversion.</summary>
-    private AudioConversionOptions? LastConversionOptions()
-    {
-        if (_app.Settings.Current.LastAudioConversion is not { } last || AudioConversion.Find(last.FormatId) is not { } format)
-            return null;
-        var quality = format.Qualities.FirstOrDefault(q => q.Label == last.Quality) ?? format.Qualities[format.DefaultQuality];
-        return new AudioConversionOptions(format, quality, last.SampleRate, last.Channels, last.OutputFolder, Math.Max(1, last.Parallel));
-    }
-
     private string ConvertCommandPreview(FfmpegTools tools)
     {
-        if (LastConversionOptions() is not { } options)
+        if (AudioConversion.FromChoice(_app.Settings.Current.LastAudioConversion) is not { } options)
             return "Each audio file is converted with its own ffmpeg command, using the options chosen in the Convert audio dialog.";
         var inputs = _owner.AudioFiles.Select(ConversionInput).OfType<AudioConversionInput>().ToList();
         if (inputs.Count == 0)

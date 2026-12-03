@@ -1,4 +1,5 @@
 using ManeFfmpeg.Core.Ffmpeg;
+using ManeFfmpeg.Core.Persistence;
 
 namespace ManeFfmpeg.Core.Tests;
 
@@ -106,6 +107,39 @@ public class AudioConversionTests(FfmpegFixture media) : IClassFixture<FfmpegFix
         Assert.Null(OutputNaming.FullFolderPath("  "));
         var full = Path.Combine(Path.GetTempPath(), "converted");
         Assert.Equal(full, OutputNaming.FullFolderPath(full + " "));
+    }
+
+    [Fact]
+    public void ASavedChoiceComesBackAsTheSameOptions()
+    {
+        var options = Options("mp3", quality: 4, rate: 44100, channels: 1, folder: "/music/out", parallel: 1);
+        var back = AudioConversion.FromChoice(AudioConversion.ToChoice(options));
+        Assert.Equal(options, back);
+        Assert.Null(AudioConversion.FromChoice(null));
+        Assert.Null(AudioConversion.FromChoice(new AudioConversionChoice { FormatId = "gone" }));
+    }
+
+    [Fact]
+    public void ASavedChoiceIsFittedToThisMachineAndItsRate()
+    {
+        // A quality the rate doesn't allow (or that's gone) becomes one it does; the count fits this machine's cores.
+        var options = AudioConversion.FromChoice(new AudioConversionChoice
+        {
+            FormatId = "mp2", Quality = "384 kbps", SampleRate = 16000, Parallel = 1000,
+        })!;
+        Assert.True(options.Quality.Kbps <= 160);
+        Assert.Equal(16000, options.SampleRate);
+        Assert.Equal(AudioConversion.ParallelLimit, options.Parallel);
+        Assert.InRange(AudioConversion.FitParallel(0), 1, 4);
+        Assert.Equal("Level 5 (default)", AudioConversion.FromChoice(new AudioConversionChoice { FormatId = "flac", Quality = "gone" })!.Quality.Label);
+    }
+
+    [Fact]
+    public void FormatsThatTakeAnyRateOfferTheCommonOnes()
+    {
+        Assert.Equal(AudioConversion.CommonRates, AudioConversion.Find("wav")!.OfferedSampleRates);
+        Assert.Contains(24000, AudioConversion.CommonRates);
+        Assert.Contains(176400, AudioConversion.CommonRates);
     }
 
     [Fact]

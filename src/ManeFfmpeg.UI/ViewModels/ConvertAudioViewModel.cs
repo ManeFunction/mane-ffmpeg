@@ -37,12 +37,11 @@ public sealed partial class ConvertAudioViewModel : ViewModelBase
         FileCount = fileCount;
         Formats = [.. AudioConversion.Formats.Select(f => new AudioFormatChoice(f,
             encoders is not { Count: > 0 } || f.Encoders.All(encoders.Contains)))];
-        ParallelLimit = Math.Clamp(Environment.ProcessorCount, 1, AudioConversion.MaxParallel);
 
         var last = settings.Current.LastAudioConversion;
         OutputFolder = last?.OutputFolder ?? suggestedFolder;
         NextToSource = last?.OutputFolder is null;
-        Parallel = last is { Parallel: > 0 } ? Math.Min(last.Parallel, ParallelLimit) : Math.Clamp(Environment.ProcessorCount / 2, 1, 4);
+        Parallel = AudioConversion.FitParallel(last?.Parallel ?? 0);
         SelectedChannels = ChannelChoices.FirstOrDefault(c => c.Value == last?.Channels) ?? ChannelChoices[0];
         SelectedFormat = Formats.FirstOrDefault(f => f.Format.Id == last?.FormatId && f.Available)
             ?? Formats.FirstOrDefault(f => f.Format.Id == "mp3" && f.Available) ?? Formats.FirstOrDefault(f => f.Available) ?? Formats[0];
@@ -77,8 +76,7 @@ public sealed partial class ConvertAudioViewModel : ViewModelBase
     public IReadOnlyList<OptionalNumber> SampleRates =>
     [
         SameRate,
-        .. (SelectedFormat.Format.SampleRates ?? [8000, 11025, 16000, 22050, 32000, 44100, 48000, 88200, 96000, 192000])
-            .Select(r => new OptionalNumber(r, string.Create(CultureInfo.InvariantCulture, $"{r / 1000.0:0.###} kHz"))),
+        .. SelectedFormat.Format.OfferedSampleRates.Select(r => new OptionalNumber(r, string.Create(CultureInfo.InvariantCulture, $"{r / 1000.0:0.###} kHz"))),
     ];
 
     [ObservableProperty]
@@ -111,7 +109,7 @@ public sealed partial class ConvertAudioViewModel : ViewModelBase
         ? null
         : "Type the folder's full path (“~” is your home folder), or choose one.";
 
-    public int ParallelLimit { get; }
+    public int ParallelLimit => AudioConversion.ParallelLimit;
 
     [ObservableProperty]
     public partial int Parallel { get; set; }
@@ -177,18 +175,7 @@ public sealed partial class ConvertAudioViewModel : ViewModelBase
         var folder = NextToSource ? null : OutputNaming.FullFolderPath(OutputFolder);
         var options = new AudioConversionOptions(SelectedFormat.Format, quality, SelectedSampleRate?.Value, SelectedChannels.Value,
             folder, Math.Clamp(Parallel, 1, ParallelLimit));
-        _settings.Update(s => s with
-        {
-            LastAudioConversion = new AudioConversionChoice
-            {
-                FormatId = options.Format.Id,
-                Quality = quality.Label,
-                SampleRate = options.SampleRate,
-                Channels = options.Channels,
-                OutputFolder = folder,
-                Parallel = options.Parallel,
-            },
-        });
+        _settings.Update(s => s with { LastAudioConversion = AudioConversion.ToChoice(options) });
         RequestClose?.Invoke(options);
     }
 
