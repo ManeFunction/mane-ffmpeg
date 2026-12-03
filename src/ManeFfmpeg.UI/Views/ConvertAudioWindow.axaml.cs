@@ -12,6 +12,8 @@ public partial class ConvertAudioWindow : Window
     public ConvertAudioWindow()
     {
         InitializeComponent();
+        // Its folder field needs Cut, Copy and Paste, which macOS only offers through the Edit menu.
+        EditMenu.Attach(this);
     }
 
     public ConvertAudioWindow(ConvertAudioViewModel vm) : this()
