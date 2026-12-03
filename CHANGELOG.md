@@ -19,7 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **Convert audio**: a third, purple mode of the export button that converts every file on the *Audio* tab to another
   format: MP3, AAC, Opus, Ogg Vorbis, WMA, AC-3, E-AC-3, MP2, FLAC, ALAC, WavPack, WAV or AIFF. A dialog sets the
   quality (bitrate, VBR level, bit depth or compression), sample rate, channels, the folder (or next to each file) and
-  how many files convert at once. Each file shows its own progress bar and result on its row. Existing files are never
+  how many files convert at once. Below 32 kHz, MP3 and MP2 offer only the bitrates that sample rate allows (MP2 gains
+  160 kbps), and a file kept at its own low rate is converted at the highest bitrate it allows. The folder must be a
+  full path (`~` is your home folder). Each file shows its own progress bar and result on its row. Existing files are never
   replaced, and the originals stay as they are. While the mode is on, the Files panel stays on the *Audio* tab. If the
   mode switched to that tab itself, it goes back to *Video* when you leave the mode. The project is read-only while
   files convert.
@@ -27,10 +29,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Changed
 - *Check clipping* moved into the new *Tools* menu next to the timeline's duration. While a check runs, the *Tools*
   button shows its progress, and choosing the check again in the menu cancels it.
-- While a tool runs (*Check clipping* or *Repair de-sync*), the project is read-only. You can't move, trim, split or
+- While a tool runs (*Check clipping*, *Repair de-sync* or *Convert audio*), the project is read-only. You can't move, trim, split or
   delete clips, slip audio, change volumes, crop, add or remove files, or undo, so the result always matches the
   timeline it was made for. You can still play, seek, zoom, and select clips and tracks to see their settings.
-  Only one tool runs at a time; cancel it from the *Tools* menu to edit again.
+  Only one of them runs at a time; cancel it (from the *Tools* menu, or the export bar for *Convert audio*) to edit
+  again.
 - Gray buttons have the same shade everywhere. They used to be see-through, so they looked lighter on panels than in
   dialogs or on the timeline's header. Labels on the timeline's toolbar now share one line (*Tools* and the buttons
   right of it sat a pixel lower than *Split*; on Linux, *Split* itself was taller with its label lower, because its ✂
