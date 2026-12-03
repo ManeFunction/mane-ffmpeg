@@ -76,6 +76,8 @@
                          PlaceholderText="Choose a folder…" />
                 <Button Grid.Column="2" Classes="tool" Content="Choose…" Command="{Binding ChooseFolderCommand}" />
             </Grid>
+            <TextBlock Text="{Binding FolderHint}" IsVisible="{Binding FolderHint, Converter={x:Static ObjectConverters.IsNotNull}}"
+                       Foreground="{StaticResource ErrorBrush}" FontSize="12" TextWrapping="Wrap" />
             <TextBlock Text="Existing files are never replaced: “-2”, “-3”… are added to the name." Classes="dim" FontSize="12"
                        TextWrapping="Wrap" />
         </StackPanel>

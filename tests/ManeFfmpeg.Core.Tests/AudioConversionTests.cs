@@ -96,6 +96,19 @@ public class AudioConversionTests(FfmpegFixture media) : IClassFixture<FfmpegFix
     }
 
     [Fact]
+    public void AFolderMustBeAFullPath()
+    {
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        Assert.Equal(Path.GetFullPath(home), OutputNaming.FullFolderPath(" ~ "));
+        Assert.Equal(Path.Join(home, "Music"), OutputNaming.FullFolderPath("~/Music"));
+        Assert.Null(OutputNaming.FullFolderPath("Music"));
+        Assert.Null(OutputNaming.FullFolderPath("./out"));
+        Assert.Null(OutputNaming.FullFolderPath("  "));
+        var full = Path.Combine(Path.GetTempPath(), "converted");
+        Assert.Equal(full, OutputNaming.FullFolderPath(full + " "));
+    }
+
+    [Fact]
     public void ParsesAudioEncodersOnly()
     {
         const string text = """

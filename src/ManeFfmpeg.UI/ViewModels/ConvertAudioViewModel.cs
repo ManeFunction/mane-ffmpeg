@@ -91,7 +91,7 @@ public sealed partial class ConvertAudioViewModel : ViewModelBase
 
     /// <summary>Each file is saved in its own folder; otherwise all go to <see cref="OutputFolder"/>.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(UsesFolder))]
+    [NotifyPropertyChangedFor(nameof(UsesFolder), nameof(FolderHint))]
     [NotifyCanExecuteChangedFor(nameof(ConvertCommand))]
     public partial bool NextToSource { get; set; }
 
@@ -102,8 +102,14 @@ public sealed partial class ConvertAudioViewModel : ViewModelBase
     }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FolderHint))]
     [NotifyCanExecuteChangedFor(nameof(ConvertCommand))]
     public partial string? OutputFolder { get; set; }
+
+    /// <summary>Why the typed folder can't be used; null when it can (or isn't used).</summary>
+    public string? FolderHint => NextToSource || string.IsNullOrWhiteSpace(OutputFolder) || OutputNaming.FullFolderPath(OutputFolder) is not null
+        ? null
+        : "Type the folder's full path (“~” is your home folder), or choose one.";
 
     public int ParallelLimit { get; }
 
@@ -149,7 +155,7 @@ public sealed partial class ConvertAudioViewModel : ViewModelBase
     }
 
     private bool CanConvert => SelectedFormat.Available && SelectedQuality is not null
-        && (NextToSource || !string.IsNullOrWhiteSpace(OutputFolder));
+        && (NextToSource || OutputNaming.FullFolderPath(OutputFolder) is not null);
 
     [RelayCommand]
     private async Task ChooseFolder()
@@ -168,7 +174,7 @@ public sealed partial class ConvertAudioViewModel : ViewModelBase
     {
         if (SelectedQuality is not { } quality)
             return;
-        var folder = NextToSource ? null : OutputFolder?.Trim();
+        var folder = NextToSource ? null : OutputNaming.FullFolderPath(OutputFolder);
         var options = new AudioConversionOptions(SelectedFormat.Format, quality, SelectedSampleRate?.Value, SelectedChannels.Value,
             folder, Math.Clamp(Parallel, 1, ParallelLimit));
         _settings.Update(s => s with

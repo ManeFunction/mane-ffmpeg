@@ -32,4 +32,18 @@ public static class OutputNaming
             candidate = Path.Combine(directory, $"{baseName}-{n}{ext}");
         return candidate;
     }
+
+    /// <summary>
+    /// A folder typed by the user as a full path: "~" stands for the home folder; null when it's empty or relative (which
+    /// would resolve against wherever the app was started from).
+    /// </summary>
+    public static string? FullFolderPath(string? text)
+    {
+        var folder = text?.Trim();
+        if (string.IsNullOrEmpty(folder))
+            return null;
+        if (folder == "~" || folder.StartsWith("~/", StringComparison.Ordinal) || folder.StartsWith(@"~\", StringComparison.Ordinal))
+            folder = Path.Join(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), folder[1..].TrimStart('/', '\\'));
+        return Path.IsPathFullyQualified(folder) ? Path.GetFullPath(folder) : null;
+    }
 }
