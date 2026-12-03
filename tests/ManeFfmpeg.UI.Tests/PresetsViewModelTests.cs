@@ -30,6 +30,20 @@ public class PresetsViewModelTests
     }
 
     [Fact]
+    public void Edits_that_save_as_the_same_preset_are_not_unsaved()
+    {
+        var vm = new PresetsViewModel();
+        vm.ListSelection = vm.Presets[0];
+        vm.Name += " ";
+        vm.Arguments = "  " + vm.Arguments + "\n";
+        Assert.False(vm.IsModified);
+        vm.Name += "x";
+        Assert.True(vm.IsModified);
+        vm.Name = vm.Name[..^1];
+        Assert.False(vm.IsModified);
+    }
+
+    [Fact]
     public async Task Cancel_keeps_the_edits_and_the_selection()
     {
         var (vm, asked) = Edited(answer: 2);

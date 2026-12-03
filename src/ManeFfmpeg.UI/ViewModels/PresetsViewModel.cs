@@ -210,7 +210,8 @@ public sealed partial class PresetsViewModel : ViewModelBase
     {
         if (_loading)
             return;
-        IsModified = Selected is not null;
+        // Compared as Save would store them: a trailing space or an edit typed and undone changes nothing.
+        IsModified = Selected is { } preset && Edited(preset) != preset;
         Analyze();
     }
 
@@ -241,16 +242,19 @@ public sealed partial class PresetsViewModel : ViewModelBase
     {
         if (Selected is not { } preset)
             return;
-        var updated = preset with
-        {
-            Name = string.IsNullOrWhiteSpace(Name) ? "Untitled preset" : Name.Trim(),
-            Arguments = Arguments.Trim(),
-            Extension = Extension.Trim().TrimStart('.'),
-            AudioFallbackArguments = string.IsNullOrWhiteSpace(AudioFallback) ? Preset.DefaultAudioFallback : AudioFallback.Trim(),
-        };
+        var updated = Edited(preset);
         _library.Save(updated);
         Reload(updated.Id);
     }
+
+    /// <summary><paramref name="preset"/> with the editor's fields, trimmed and defaulted as they're saved.</summary>
+    private Preset Edited(Preset preset) => preset with
+    {
+        Name = string.IsNullOrWhiteSpace(Name) ? "Untitled preset" : Name.Trim(),
+        Arguments = Arguments.Trim(),
+        Extension = Extension.Trim().TrimStart('.'),
+        AudioFallbackArguments = string.IsNullOrWhiteSpace(AudioFallback) ? Preset.DefaultAudioFallback : AudioFallback.Trim(),
+    };
 
     [RelayCommand]
     private void ToggleQuickAction()
