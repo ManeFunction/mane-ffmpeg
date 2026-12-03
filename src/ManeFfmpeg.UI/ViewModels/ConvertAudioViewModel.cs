@@ -47,8 +47,8 @@ public sealed partial class ConvertAudioViewModel : ViewModelBase
             ?? Formats.FirstOrDefault(f => f.Format.Id == "mp3" && f.Available) ?? Formats.FirstOrDefault(f => f.Available) ?? Formats[0];
         if (last?.FormatId == SelectedFormat.Format.Id)
         {
-            SelectedQuality = Qualities.FirstOrDefault(q => q.Label == last.Quality) ?? SelectedQuality;
             SelectedSampleRate = SampleRates.FirstOrDefault(r => r.Value == last.SampleRate) ?? SampleRates[0];
+            SelectedQuality = Qualities.FirstOrDefault(q => q.Label == last.Quality) ?? SelectedQuality;
         }
     }
 
@@ -59,12 +59,12 @@ public sealed partial class ConvertAudioViewModel : ViewModelBase
     public IReadOnlyList<AudioFormatChoice> Formats { get; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Qualities), nameof(SampleRates), nameof(QualityName), nameof(FormatHint), nameof(Summary))]
+    [NotifyPropertyChangedFor(nameof(QualityName), nameof(FormatHint), nameof(Summary))]
     [NotifyCanExecuteChangedFor(nameof(ConvertCommand))]
     public partial AudioFormatChoice SelectedFormat { get; set; }
 
     /// <summary>The format's qualities that work at the chosen sample rate (MP3 and MP2 allow less bitrate below 32 kHz).</summary>
-    public IReadOnlyList<AudioQuality> Qualities => SelectedFormat.Format.QualitiesAt(SelectedSampleRate?.Value);
+    public IReadOnlyList<AudioQuality> Qualities { get; private set; } = [];
 
     public string QualityName => SelectedFormat.Format.QualityName;
 
@@ -73,14 +73,11 @@ public sealed partial class ConvertAudioViewModel : ViewModelBase
     [NotifyCanExecuteChangedFor(nameof(ConvertCommand))]
     public partial AudioQuality? SelectedQuality { get; set; }
 
-    public IReadOnlyList<OptionalNumber> SampleRates =>
-    [
-        SameRate,
-        .. SelectedFormat.Format.OfferedSampleRates.Select(r => new OptionalNumber(r, string.Create(CultureInfo.InvariantCulture, $"{r / 1000.0:0.###} kHz"))),
-    ];
+    /// <summary>"As the source", then the rates the format takes.</summary>
+    public IReadOnlyList<OptionalNumber> SampleRates { get; private set; } = [];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Summary), nameof(Qualities))]
+    [NotifyPropertyChangedFor(nameof(Summary))]
     public partial OptionalNumber? SelectedSampleRate { get; set; }
 
     [ObservableProperty]
@@ -133,23 +130,40 @@ public sealed partial class ConvertAudioViewModel : ViewModelBase
     /// <summary>Closes the dialog with the chosen options, or null when cancelled (set by the window).</summary>
     public Action<AudioConversionOptions?>? RequestClose { get; set; }
 
+    // A ComboBox clears its selection when its list is replaced, so each list is replaced before its selection is set.
+
     partial void OnSelectedFormatChanged(AudioFormatChoice value)
     {
         var format = value.Format;
         // A rate the new format takes is kept; otherwise "as the source", which ffmpeg fits to the encoder itself.
         var rate = SelectedSampleRate?.Value;
+        SampleRates =
+        [
+            SameRate,
+            .. format.OfferedSampleRates.Select(r => new OptionalNumber(r, string.Create(CultureInfo.InvariantCulture, $"{r / 1000.0:0.###} kHz"))),
+        ];
+        OnPropertyChanged(nameof(SampleRates));
         SelectedSampleRate = SampleRates.FirstOrDefault(r => r.Value == rate) ?? SampleRates[0];
-        SelectedQuality = format.Qualities[Math.Clamp(format.DefaultQuality, 0, format.Qualities.Count - 1)];
-        FitQuality();
+        RefreshQualities(format.Qualities[Math.Clamp(format.DefaultQuality, 0, format.Qualities.Count - 1)]);
     }
 
-    partial void OnSelectedSampleRateChanged(OptionalNumber? value) => FitQuality();
+    partial void OnSelectedSampleRateChanged(OptionalNumber? value) => RefreshQualities(SelectedQuality);
 
-    /// <summary>A quality the rate doesn't allow becomes the highest bitrate it does.</summary>
-    private void FitQuality()
+    /// <summary>
+    /// Offers the qualities the format allows at the chosen rate and selects <paramref name="keep"/>, or, when the rate
+    /// doesn't allow it, the highest bitrate it does.
+    /// </summary>
+    private void RefreshQualities(AudioQuality? keep)
     {
-        if (SelectedQuality is { } quality && !Qualities.Contains(quality))
-            SelectedQuality = Qualities.Where(q => q.Kbps is not null).MaxBy(q => q.Kbps) ?? Qualities.FirstOrDefault();
+        var format = SelectedFormat.Format;
+        var qualities = format.QualitiesAt(SelectedSampleRate?.Value);
+        if (!qualities.SequenceEqual(Qualities))
+        {
+            Qualities = qualities;
+            OnPropertyChanged(nameof(Qualities));
+        }
+        SelectedQuality = keep is not null && Qualities.Contains(keep) ? keep
+            : Qualities.Where(q => q.Kbps is not null).MaxBy(q => q.Kbps) ?? Qualities.FirstOrDefault();
     }
 
     private bool CanConvert => SelectedFormat.Available && SelectedQuality is not null
