@@ -158,8 +158,11 @@ public static class DesyncRepair
         return new Repair([clip with { Out = cut }], clip with { Id = Ids.New(), In = cut }, DesyncFixKind.Cut, TimeSpan.Zero);
     }
 
-    /// <summary>Extra audio: a piece from the in point before it to the in point after it, playing clean audio.</summary>
-    private static Repair Overlap(Clip clip, AudioBreak b, IReadOnlyList<AudioBreak> all, CutGrid grid)
+    /// <summary>
+    /// Extra audio: a piece from the in point before it to the in point after it, playing clean audio; null when the clip
+    /// already is that piece, muted.
+    /// </summary>
+    private static Repair? Overlap(Clip clip, AudioBreak b, IReadOnlyList<AudioBreak> all, CutGrid grid)
     {
         var slip = clip.AudioSlip;
         var from = grid.InPointAtOrBefore(b.Start + slip);
@@ -184,6 +187,9 @@ public static class DesyncRepair
             : (DesyncFixKind.Muted, TimeSpan.Zero);
         if ((clip.AudioOffset + extra).Duration() > TimelineEditor.MaxAudioOffset)
             (kind, extra) = (DesyncFixKind.Muted, TimeSpan.Zero);
+        // A muted piece looks the same to the next repair: it's done already.
+        if (kind == DesyncFixKind.Muted && from == clip.In && to == clip.Out && clip.Volume == 0)
+            return null;
 
         var piece = clip with { Id = from == clip.In ? clip.Id : Ids.New(), In = from, Out = to };
         piece = kind == DesyncFixKind.Muted ? piece with { Volume = 0 } : piece with { AudioOffset = clip.AudioOffset + extra };

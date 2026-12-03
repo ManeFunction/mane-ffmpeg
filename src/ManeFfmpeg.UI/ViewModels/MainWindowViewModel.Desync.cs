@@ -120,8 +120,10 @@ public sealed partial class MainWindowViewModel
         var places = string.Join(", ", fixes.Select(f => $"{TimeFormat.Display(f.At)} ({f.What})"));
         var what = fixes.Count == 1 ? "1 place" : $"{fixes.Count} places";
         var notes = new List<string>();
-        if (fixes.Any(f => f.Kind is DesyncFixKind.ReplayedBefore or DesyncFixKind.ReplayedAfter or DesyncFixKind.Muted))
+        if (fixes.Any(f => f.Kind is DesyncFixKind.ReplayedBefore or DesyncFixKind.ReplayedAfter))
             notes.Add("the piece over squeezed audio replays the sound next to it");
+        if (fixes.Any(f => f.Kind == DesyncFixKind.Muted))
+            notes.Add("squeezed audio with no clean sound next to it is muted");
         if (fixes.Any(f => f.Kind == DesyncFixKind.RemovedReplay))
             notes.Add("repeated picture is cut out");
         if (fixes.Any(f => f.Kind is DesyncFixKind.RemovedReplay or DesyncFixKind.Slipped))

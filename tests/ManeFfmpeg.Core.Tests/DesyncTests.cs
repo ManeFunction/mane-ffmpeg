@@ -292,6 +292,18 @@ public class DesyncRepairTests
     }
 
     [Fact]
+    public void Repairing_a_muted_piece_again_changes_nothing()
+    {
+        var report = new AudioBreakReport([new AudioBreak(S(9.8), S(10.2), S(1)), new AudioBreak(S(10.5), S(11.5), S(1)),
+            new AudioBreak(S(12), S(12.5), S(1))]);
+        var (once, first) = DesyncRepair.Apply(new Timeline([C(0, 100)]), _ => report, _ => Frames);
+        Assert.Contains(first, f => f.Kind == DesyncFixKind.Muted);
+        var (twice, again) = DesyncRepair.Apply(once, _ => report, _ => Frames);
+        Assert.Empty(again);
+        Assert.Same(once, twice);
+    }
+
+    [Fact]
     public void A_replay_is_cut_out_and_the_sound_after_it_slipped()
     {
         var clip = C(0, 100);
