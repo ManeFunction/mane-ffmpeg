@@ -93,8 +93,8 @@
                     </StackPanel>
                     <!-- Same width either way, so the path field doesn't jump when pausing -->
                     <Panel Grid.Column="4" Margin="12,0,0,0" IsVisible="{Binding Export.IsExporting}">
-                        <Button Content="Pause" Padding="16,6" MinWidth="88"                                Command="{Binding Export.PauseExportCommand}" IsVisible="{Binding !Export.IsExportPaused}" />
-                        <Button Content="Resume" Padding="16,6" MinWidth="88"                                Command="{Binding Export.ResumeExportCommand}" IsVisible="{Binding Export.IsExportPaused}" />
+                        <Button Content="Pause" Padding="16,6" MinWidth="88" Command="{Binding Export.PauseExportCommand}" IsVisible="{Binding !Export.IsExportPaused}" />
+                        <Button Content="Resume" Padding="16,6" MinWidth="88" Command="{Binding Export.ResumeExportCommand}" IsVisible="{Binding Export.IsExportPaused}" />
                     </Panel>
                     <Button Grid.Column="5" Content="Cancel" Margin="8,0,0,0" Padding="16,6"
                             Command="{Binding Export.CancelExportCommand}" IsVisible="{Binding Export.IsExporting}" />
