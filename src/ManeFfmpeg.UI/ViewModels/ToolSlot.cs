@@ -80,6 +80,13 @@ public sealed class RunningTool : IDisposable
         }
     }
 
+    /// <summary>
+    /// The progress as "  7%", " 42%" or "100%": padded with figure spaces (as wide as a digit in the tabular figures the
+    /// Tools button uses), so the button doesn't change width as the number grows.
+    /// </summary>
+    public string PercentText =>
+        Math.Round(Progress * 100).ToString("0", System.Globalization.CultureInfo.InvariantCulture).PadLeft(3, '\u2007') + "%";
+
     /// <summary>Why the project can't be edited while it runs.</summary>
     public string LockedMessage => Kind switch
     {

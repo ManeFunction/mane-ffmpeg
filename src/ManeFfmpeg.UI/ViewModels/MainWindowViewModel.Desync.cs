@@ -17,7 +17,7 @@ public sealed partial class MainWindowViewModel
     public bool IsRepairingDesync => ToolSlot.IsRunning(ToolKind.DesyncRepair);
 
     public string RepairDesyncText => IsRepairingDesync
-        ? string.Create(CultureInfo.InvariantCulture, $"Checking audio {ToolSlot.Current!.Progress * 100:0}%… ✕")
+        ? $"Checking audio {ToolSlot.Current!.PercentText}… ✕"
         : "Repair de-sync";
 
     public bool RepairDesyncEnabled => IsRepairingDesync || (HasClips && !ToolSlot.IsBusy);

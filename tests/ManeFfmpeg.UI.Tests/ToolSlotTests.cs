@@ -65,4 +65,16 @@ public class ToolSlotTests
             Assert.NotEmpty(tool.BusyMessage);
         }
     }
+
+    [Theory]
+    [InlineData(0, "\u2007\u20070%")]
+    [InlineData(0.074, "\u2007\u20077%")]
+    [InlineData(0.42, "\u200742%")]
+    [InlineData(1, "100%")]
+    public void The_percentage_keeps_its_width(double progress, string expected)
+    {
+        using var tool = new ToolSlot().TryStart(ToolKind.ClippingCheck)!;
+        tool.Progress = progress;
+        Assert.Equal(expected, tool.PercentText);
+    }
 }

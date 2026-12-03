@@ -43,7 +43,7 @@ public sealed partial class MainWindowViewModel
     public bool IsScanningClipping => ToolSlot.IsRunning(ToolKind.ClippingCheck);
 
     public string ClipScanText => IsScanningClipping
-        ? string.Create(CultureInfo.InvariantCulture, $"Scanning {ToolSlot.Current!.Progress * 100:0}%… ✕")
+        ? $"Scanning {ToolSlot.Current!.PercentText}… ✕"
         : HasClipMarks ? "Clear clipping" : "Check clipping";
 
     public string ClipScanTip => HasClipMarks
