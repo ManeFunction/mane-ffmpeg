@@ -1,3 +1,4 @@
+using System.Reflection;
 using CommunityToolkit.Mvvm.Input;
 using ManeFfmpeg.Core.Model;
 
@@ -74,19 +75,16 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(IsTimelineLocked));
         OnPropertyChanged(nameof(IsTimelineEditable));
         Preview.OnTimelineLockChanged();
-        foreach (var command in EditCommands)
+        // Every command asks again whether it may run: those that change the project check IsTimelineEditable, and a
+        // new one needs no list to be kept in step with it.
+        foreach (var command in Commands.Select(p => (IRelayCommand)p.GetValue(this)!))
             command.NotifyCanExecuteChanged();
         Timeline.Invalidate();
     }
 
-    /// <summary>Commands that change the project, disabled while the timeline is locked.</summary>
-    private IEnumerable<IRelayCommand> EditCommands =>
-    [
-        UndoCommand, RedoCommand, SplitCommand, DeleteSelectionCommand, RestoreOriginalAudioCommand, ResetVolumeCommand,
-        ApplyVolumeToAllCommand, NudgeAudioEarlierCommand, NudgeAudioLaterCommand, NudgeAudioFrameEarlierCommand,
-        NudgeAudioFrameLaterCommand, ResetAudioOffsetCommand, ApplyOffsetToSourceCommand, AddMediaCommand, AddAudioCommand,
-        AppendSourceCommand, RemoveSourceCommand, RelinkCommand,
-    ];
+    /// <summary>The window's commands (the generated <c>…Command</c> properties).</summary>
+    private static readonly PropertyInfo[] Commands = [.. typeof(MainWindowViewModel).GetProperties()
+        .Where(p => typeof(IRelayCommand).IsAssignableFrom(p.PropertyType) && p.GetIndexParameters().Length == 0)];
 
     /// <summary>
     /// Says why an edit was refused when the timeline is locked; true when it may go ahead.
