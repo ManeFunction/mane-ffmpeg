@@ -76,11 +76,21 @@ public static class TimeFormat
     }
 
     /// <summary>Rounds a time to the nearest frame of the given rate; frames start at <paramref name="phase"/>.</summary>
-    public static TimeSpan SnapToFrame(TimeSpan time, Rational frameRate, TimeSpan phase = default)
+    public static TimeSpan SnapToFrame(TimeSpan time, Rational frameRate, TimeSpan phase = default) =>
+        SnapToFrame(time, frameRate, phase, Math.Round);
+
+    /// <summary>
+    /// The start of a frame next to <paramref name="time"/>, picked by <paramref name="round"/> (<see cref="Math.Floor"/>:
+    /// the frame it's in, <see cref="Math.Ceiling"/>: the next one); a time on a frame stays. Never before zero.
+    /// </summary>
+    public static TimeSpan SnapToFrame(TimeSpan time, Rational frameRate, TimeSpan phase, Func<double, double> round)
     {
         if (!frameRate.IsValid)
             return time;
-        var frame = Math.Round((time - phase).Ticks * (double)frameRate.Num / (frameRate.Den * (double)TimeSpan.TicksPerSecond));
+        var exact = (time - phase).Ticks * (double)frameRate.Num / (frameRate.Den * (double)TimeSpan.TicksPerSecond);
+        // FrameStart rounds up to whole ticks, so a time on a frame is a hair past the exact frame number.
+        var nearest = Math.Round(exact);
+        var frame = Math.Abs(exact - nearest) < 1e-4 ? nearest : round(exact);
         var snapped = FrameStart((long)frame, frameRate) + phase;
         return snapped < TimeSpan.Zero ? TimeSpan.Zero : snapped;
     }
