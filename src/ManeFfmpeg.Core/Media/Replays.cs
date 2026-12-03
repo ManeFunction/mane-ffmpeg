@@ -160,7 +160,7 @@ public sealed class VideoReplayScanner(FfmpegTools tools)
             .WithArguments(["-hide_banner", "-nostdin", "-nostats", "-v", "info",
                 "-ss", TimeFormat.Seconds(from), "-i", path, "-t", TimeFormat.Seconds(length),
                 "-map", $"0:{video.Index}", "-an", "-sn", "-dn",
-                "-vf", $"scale={Width}:{Height}:flags=area,format=gray,showinfo", .. tools.PassthroughFrames,
+                "-vf", $"scale={Width}:{Height}:flags=area,format=gray,showinfo", "-fps_mode", "passthrough",
                 "-f", "rawvideo", "pipe:1"])
             .WithStandardOutputPipe(PipeTarget.ToStream(pixels))
             .WithStandardErrorPipe(PipeTarget.ToDelegate(line =>

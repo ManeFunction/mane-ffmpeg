@@ -40,6 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   came from a fallback font and is now a drawn icon), and buttons that fill a column centre their label (*Add*, *Duplicate*,
   *Delete* in the presets window, *Reset* and the frame and *Use this … for all clips* buttons in the selection
   panel).
+- ffmpeg 5.1 or newer is needed; with 5.0 the app warns that some features may fail.
 
 ### Fixed
 - Linux: dialogs (About, Settings, Presets, Convert audio, updates and message boxes) now tell the window manager

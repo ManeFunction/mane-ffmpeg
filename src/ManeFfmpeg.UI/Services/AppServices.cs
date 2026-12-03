@@ -48,7 +48,7 @@ public sealed class AppServices : IMediaAnalyzers
         Tools = tools;
         ToolsError = tools is null
             ? Platform.Current.FfmpegMissingHint
-            : tools.IsTooOld ? $"{tools.VersionText} is older than 5.0; some features may fail." : null;
+            : tools.IsTooOld ? $"{tools.VersionText} is older than {FfmpegTools.Minimum}; some features may fail." : null;
         // Applying settings locates the tools again; the same tools keep what they've already analyzed.
         if (changed)
         {
