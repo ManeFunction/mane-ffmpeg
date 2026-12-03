@@ -776,7 +776,7 @@ public partial class MainWindow : Window, IMainWindowView
 
     public Task<AudioConversionOptions?> AskAudioConversionAsync(ConvertAudioViewModel dialog) => new ConvertAudioWindow(dialog).ShowAsync(this);
 
-    public void ShowPresets() => new PresetsWindow().ShowModal(this);
+    public void ShowPresets(PresetKind kind) => new PresetsWindow(kind).ShowModal(this);
 
     public void ShowSettings() => new SettingsWindow().ShowModal(this);
 

@@ -26,7 +26,8 @@ public interface IMainWindowView
     /// <summary>Shows the Convert audio dialog; the options confirmed, or null when cancelled.</summary>
     Task<AudioConversionOptions?> AskAudioConversionAsync(ConvertAudioViewModel dialog);
     ProjectLayout CaptureLayout();
-    void ShowPresets();
+    /// <summary>Shows the presets window, open on the tab of <paramref name="kind"/>.</summary>
+    void ShowPresets(PresetKind kind);
     void ShowSettings();
     void RevealInFileManager(string path);
 }
@@ -529,7 +530,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable, IA
     private bool CanRedo() => History.CanRedo && IsTimelineEditable;
 
     [RelayCommand]
-    private void ShowPresets() => View?.ShowPresets();
+    // Open on the presets the export button's mode uses: audio presets in Extract audio mode.
+    private void ShowPresets() => View?.ShowPresets(Export.Kind);
 
     [RelayCommand]
     private void ShowSettings() => View?.ShowSettings();

@@ -24,10 +24,16 @@ public partial class PresetsWindow : Window
     /// <summary>While dragging: the gap the preset would drop into (0 = above the first preset).</summary>
     private int? _dropSlot;
 
-    public PresetsWindow()
+    public PresetsWindow() : this(PresetKind.Video)
+    {
+    }
+
+    /// <param name="kind">The tab to open on.</param>
+    public PresetsWindow(PresetKind kind)
     {
         InitializeComponent();
         var vm = _vm = new PresetsViewModel();
+        vm.KindIndex = kind == PresetKind.Audio ? 1 : 0;
         vm.AskAboutEdits = () => Dialogs.AskAsync(this, $"Save changes to “{vm.Selected?.Name}”?",
             "Your edits to this preset will be lost if you don't save them.", "Save", "Don't save", "Cancel");
         vm.ConfirmRestore = async () => await Dialogs.AskAsync(this, "Restore the built-in presets?",
