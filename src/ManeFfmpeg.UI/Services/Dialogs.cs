@@ -31,17 +31,7 @@ public static class Dialogs
     public static async Task<int> AskAsync(Window owner, string title, string message, Control? extra, params string[] buttons)
     {
         var result = -1;
-        var dialog = new Window
-        {
-            Title = title,
-            Width = 440,
-            SizeToContent = SizeToContent.Height,
-            CanResize = false,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            ShowInTaskbar = false,
-        };
-        // Esc closes like the window's close button: the result stays -1 (cancel).
-        dialog.CloseOnEscape();
+        Action close = () => { };
         var buttonRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
         for (var i = 0; i < buttons.Length; i++)
         {
@@ -57,7 +47,7 @@ public static class Dialogs
             button.Click += (_, _) =>
             {
                 result = index;
-                dialog.Close();
+                close();
             };
             buttonRow.Children.Add(button);
         }
@@ -74,10 +64,46 @@ public static class Dialogs
         if (extra != null)
             content.Children.Add(extra);
         content.Children.Add(buttonRow);
+
+        if (ShowsInsideOwner(owner))
+        {
+            // A second question over the same window would stack; treat it as cancelled.
+            if (!InWindowQuestion.TryStart(owner, content, buttonRow.Children.OfType<Button>().FirstOrDefault(), out var question))
+                return -1;
+            close = question.Close;
+            await question.Completion;
+            return result;
+        }
+
+        var dialog = new Window
+        {
+            Title = title,
+            Width = 440,
+            SizeToContent = SizeToContent.Height,
+            CanResize = false,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            ShowInTaskbar = false,
+        };
+        // Esc closes like the window's close button: the result stays -1 (cancel).
+        dialog.CloseOnEscape();
+        close = dialog.Close;
         dialog.Content = content;
         await dialog.ShowModal(owner);
         return result;
     }
+
+    /// <summary>
+    /// On Linux, a question asked by a window that is itself a dialog (the presets window, setup) is shown inside
+    /// that window instead of in a window of its own.
+    /// </summary>
+    /// <remarks>
+    /// A dialog over a dialog can't hold focus on Hyprland with <c>input:follow_mouse = 1</c>: touching the blocked
+    /// owner with the cursor focuses it, Avalonia asks the window manager to activate the question instead, and
+    /// Hyprland answers by focusing it and warping the cursor to its center. The cursor gets stuck in the middle of the
+    /// question, and if it slips out, focus stays on the owner and the question's buttons stop reacting. With no second
+    /// window there is nothing for the window manager to move focus between.
+    /// </remarks>
+    private static bool ShowsInsideOwner(Window owner) => OperatingSystem.IsLinux() && owner.Owner is not null;
 
     public static Task InfoAsync(Window owner, string title, string message) => AskAsync(owner, title, message, "OK");
 
