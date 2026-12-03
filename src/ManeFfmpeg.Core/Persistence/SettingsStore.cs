@@ -3,6 +3,14 @@ using System.Text.Json.Serialization;
 
 namespace ManeFfmpeg.Core.Persistence;
 
+/// <summary>What the export button does: export the video, save the timeline's audio, or convert the Audio tab's files.</summary>
+public enum ExportButtonMode
+{
+    Video,
+    Audio,
+    Convert,
+}
+
 public enum ThemeChoice
 {
     System,
@@ -37,10 +45,18 @@ public sealed record AppSettings
     public string? LastVideoPresetId { get; set; }
     /// <summary>The audio preset last chosen for Extract audio; every window starts with it.</summary>
     public string? LastAudioPresetId { get; set; }
-    /// <summary>The export button was last switched to Extract audio; every window starts in that mode.</summary>
+    /// <summary>The mode the export button was last switched to; null in settings written before 2.6 (see <see cref="ExportButton"/>).</summary>
+    public ExportButtonMode? ExportMode { get; set; }
+    /// <summary>Before 2.6: the export button was last switched to Extract audio. Read when <see cref="ExportMode"/> isn't set; never written.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool ExtractAudioMode { get; set; }
-    /// <summary>The export button was last switched to Convert audio (it wins over <see cref="ExtractAudioMode"/>).</summary>
-    public bool ConvertAudioMode { get; set; }
+
+    /// <summary>The mode every window's export button starts in.</summary>
+    [JsonIgnore]
+    public ExportButtonMode ExportButton => ExportMode ?? (ExtractAudioMode ? ExportButtonMode.Audio : ExportButtonMode.Video);
+
+    /// <summary>Remembers <paramref name="mode"/> as the export button's mode, dropping the old flag.</summary>
+    public AppSettings WithExportButton(ExportButtonMode mode) => this with { ExportMode = mode, ExtractAudioMode = false };
     /// <summary>What Convert audio was last set to; the next conversion starts from it.</summary>
     public AudioConversionChoice? LastAudioConversion { get; set; }
 }

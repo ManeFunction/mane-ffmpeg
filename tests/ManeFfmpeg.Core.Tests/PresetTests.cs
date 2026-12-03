@@ -382,17 +382,40 @@ public class PresetStoreTests
         }
     }
 
+    [Theory]
+    [InlineData("{ \"extractAudioMode\": true }", ExportButtonMode.Audio)]
+    [InlineData("{ \"extractAudioMode\": false }", ExportButtonMode.Video)]
+    [InlineData("{ }", ExportButtonMode.Video)]
+    [InlineData("{ \"extractAudioMode\": true, \"exportMode\": \"Convert\" }", ExportButtonMode.Convert)]
+    public void The_export_button_mode_is_read_from_older_settings(string json, ExportButtonMode expected)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"settings-{Guid.NewGuid():N}.json");
+        try
+        {
+            File.WriteAllText(path, json);
+            var store = new SettingsStore(path);
+            Assert.Equal(expected, store.Current.ExportButton);
+            store.Update(s => s.WithExportButton(ExportButtonMode.Video));
+            Assert.DoesNotContain("extractAudioMode", File.ReadAllText(path));
+            Assert.Equal(ExportButtonMode.Video, new SettingsStore(path).Current.ExportButton);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     [Fact]
     public void Last_chosen_presets_survive_a_restart()
     {
         var path = Path.Combine(Path.GetTempPath(), $"settings-{Guid.NewGuid():N}.json");
         try
         {
-            new SettingsStore(path).Update(s => s with { LastVideoPresetId = "mine-video", LastAudioPresetId = "mine-audio", ExtractAudioMode = true });
+            new SettingsStore(path).Update(s => s.WithExportButton(ExportButtonMode.Convert) with { LastVideoPresetId = "mine-video", LastAudioPresetId = "mine-audio" });
             var settings = new SettingsStore(path).Current;
             Assert.Equal("mine-video", settings.LastVideoPresetId);
             Assert.Equal("mine-audio", settings.LastAudioPresetId);
-            Assert.True(settings.ExtractAudioMode);
+            Assert.Equal(ExportButtonMode.Convert, settings.ExportButton);
         }
         finally
         {

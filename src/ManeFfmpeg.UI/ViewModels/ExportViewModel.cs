@@ -44,7 +44,7 @@ public sealed partial class ExportViewModel : ViewModelBase, IDisposable
     private ModeChoice Choice(PresetKind kind) => _modes[(int)kind];
 
     /// <summary>The current mode's choice.</summary>
-    private ModeChoice Mode => Choice(Kind);
+    private ModeChoice CurrentChoice => Choice(Kind);
 
     /// <summary>Set while the menu is refilled, when its selection changing isn't the user's choice.</summary>
     private bool _refilling;
@@ -62,24 +62,21 @@ public sealed partial class ExportViewModel : ViewModelBase, IDisposable
     /// <summary>The current mode's presets: video presets for Export video, audio presets for Extract audio.</summary>
     public ObservableCollection<Preset> Presets { get; } = [];
 
-    /// <summary>The export button saves the timeline's audio alone (and turns green) instead of exporting the video.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Kind), nameof(OutputExtensionHint), nameof(IsVideoButton), nameof(IsAudioButton))]
-    public partial bool IsAudioMode { get; set; }
-
     /// <summary>
-    /// The export button converts every file on the Audio tab (and turns purple) instead of exporting the timeline.
-    /// The preset and output path aren't used then: the Convert audio dialog asks for the format and folder.
+    /// What the export button does: export the video (blue), save the timeline's audio alone (green), or convert every
+    /// file on the Audio tab (purple). Converting doesn't use the preset or output path: its dialog asks for the format
+    /// and folder.
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsVideoButton), nameof(IsAudioButton), nameof(UsesPresets), nameof(OutputDisplay))]
-    public partial bool IsConvertMode { get; set; }
+    [NotifyPropertyChangedFor(nameof(IsVideoMode), nameof(IsAudioMode), nameof(IsConvertMode), nameof(Kind),
+        nameof(OutputExtensionHint), nameof(UsesPresets), nameof(OutputDisplay))]
+    public partial ExportButtonMode Mode { get; set; }
 
-    /// <summary>The button exports the video (blue).</summary>
-    public bool IsVideoButton => !IsAudioMode && !IsConvertMode;
+    public bool IsVideoMode => Mode == ExportButtonMode.Video;
 
-    /// <summary>The button extracts the timeline's audio (green).</summary>
-    public bool IsAudioButton => IsAudioMode && !IsConvertMode;
+    public bool IsAudioMode => Mode == ExportButtonMode.Audio;
+
+    public bool IsConvertMode => Mode == ExportButtonMode.Convert;
 
     /// <summary>The preset and output path can be changed: not while exporting, and not used for converting audio.</summary>
     public bool UsesPresets => IsIdle && !IsConvertMode;
@@ -88,7 +85,10 @@ public sealed partial class ExportViewModel : ViewModelBase, IDisposable
     [ObservableProperty]
     public partial bool IsConvertingAudio { get; private set; }
 
-    public PresetKind Kind => IsAudioMode ? PresetKind.Audio : PresetKind.Video;
+    /// <summary>The presets the menu shows: audio ones for saving audio, video ones otherwise.</summary>
+    public PresetKind Kind => KindOf(Mode);
+
+    private static PresetKind KindOf(ExportButtonMode mode) => mode == ExportButtonMode.Audio ? PresetKind.Audio : PresetKind.Video;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(OutputExtensionHint))]
@@ -147,8 +147,7 @@ public sealed partial class ExportViewModel : ViewModelBase, IDisposable
         _owner = owner;
         _planTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(400), DispatcherPriority.Background, OnPlanTimer);
         ReloadPresets();
-        IsAudioMode = _app.Settings.Current.ExtractAudioMode;
-        IsConvertMode = _app.Settings.Current.ConvertAudioMode;
+        Mode = _app.Settings.Current.ExportButton;
         _app.Presets.Changed += OnPresetsChanged;
         owner.StateChanged += (_, _) => InvalidatePlanPreview();
         owner.Catalog.Changed += _ => InvalidatePlanPreview();
@@ -183,7 +182,7 @@ public sealed partial class ExportViewModel : ViewModelBase, IDisposable
         {
             _refilling = false;
         }
-        SelectFromCode(Mode.Preset);
+        SelectFromCode(CurrentChoice.Preset);
     }
 
     private void SelectFromCode(Preset? preset)
@@ -226,60 +225,46 @@ public sealed partial class ExportViewModel : ViewModelBase, IDisposable
         _app.Settings.Update(s => kind == PresetKind.Audio ? s with { LastAudioPresetId = preset.Id } : s with { LastVideoPresetId = preset.Id });
     }
 
-    partial void OnIsAudioModeChanged(bool value)
+    partial void OnModeChanged(ExportButtonMode oldValue, ExportButtonMode newValue)
     {
-        if (_app.Settings.Current.ExtractAudioMode != value)
-            _app.Settings.Update(s => s with { ExtractAudioMode = value });
-        OutputPath = Mode.OutputPath;
-        ReloadPresets();
+        if (_app.Settings.Current.ExportButton != newValue || _app.Settings.Current.ExportMode is null)
+            _app.Settings.Update(s => s.WithExportButton(newValue));
+        if (KindOf(oldValue) != KindOf(newValue))
+        {
+            OutputPath = CurrentChoice.OutputPath;
+            ReloadPresets();
+        }
         ExportStatus = null;
         CanReveal = false;
         ExportLog = null;
-        InvalidatePlanPreview();
-    }
-
-    partial void OnIsConvertModeChanged(bool value)
-    {
-        if (_app.Settings.Current.ConvertAudioMode != value)
-            _app.Settings.Update(s => s with { ConvertAudioMode = value });
-        ExportStatus = null;
-        CanReveal = false;
-        ExportLog = null;
-        if (!value)
+        if (oldValue == ExportButtonMode.Convert)
         {
             foreach (var file in _owner.AudioFiles)
                 file.ClearConversion();
         }
-        _owner.OnConvertModeChanged(value);
+        if ((oldValue == ExportButtonMode.Convert) != (newValue == ExportButtonMode.Convert))
+            _owner.OnConvertModeChanged(newValue == ExportButtonMode.Convert);
         InvalidatePlanPreview();
     }
 
     [RelayCommand(CanExecute = nameof(IsIdle))]
-    private void UseVideoMode()
-    {
-        IsConvertMode = false;
-        IsAudioMode = false;
-    }
+    private void UseVideoMode() => Mode = ExportButtonMode.Video;
 
     [RelayCommand(CanExecute = nameof(IsIdle))]
-    private void UseAudioMode()
-    {
-        IsConvertMode = false;
-        IsAudioMode = true;
-    }
+    private void UseAudioMode() => Mode = ExportButtonMode.Audio;
 
     [RelayCommand(CanExecute = nameof(IsIdle))]
-    private void UseConvertMode() => IsConvertMode = true;
+    private void UseConvertMode() => Mode = ExportButtonMode.Convert;
 
     partial void OnSelectedPresetChanged(Preset? value)
     {
         // Refilling the menu clears its selection for a moment; that isn't the user's choice.
         if (_refilling)
             return;
-        Mode.Preset = value;
+        CurrentChoice.Preset = value;
         if (value is not null && !_selectingFromCode)
             RememberPreset(Kind, value);
-        if (!IsAudioMode && value is not null && PresetAnalysis.Of(value).Arguments is { } args)
+        if (Kind == PresetKind.Video && value is not null && PresetAnalysis.Of(value).Arguments is { } args)
             _owner.SnapToKeyframes = args.VideoCopy;
         OnPropertyChanged(nameof(OutputDisplay));
         _owner.RefreshDirty();
@@ -288,7 +273,7 @@ public sealed partial class ExportViewModel : ViewModelBase, IDisposable
 
     partial void OnOutputPathChanged(string? value)
     {
-        Mode.OutputPath = value;
+        CurrentChoice.OutputPath = value;
         _owner.RefreshDirty();
         InvalidatePlanPreview();
     }
@@ -325,7 +310,8 @@ public sealed partial class ExportViewModel : ViewModelBase, IDisposable
     internal void ApplyExportSettings(ExportSettings settings, Preset? preset)
     {
         var output = settings.OutputPath is { } path && Path.IsPathFullyQualified(path) ? path : null;
-        if (IsAudioMode)
+        // The menu shows audio presets: the project's video choice waits for the switch back to video.
+        if (Kind != PresetKind.Video)
         {
             Choice(PresetKind.Video).Preset = preset is { Kind: PresetKind.Video } ? preset : DefaultPreset(PresetKind.Video);
             Choice(PresetKind.Video).OutputPath = output;

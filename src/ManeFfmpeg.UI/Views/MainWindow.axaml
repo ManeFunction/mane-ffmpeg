@@ -64,8 +64,8 @@
                          extracting the audio (green) and converting the Audio tab's files (purple). All labels are laid out, so
                          the button keeps its width in every state. -->
                     <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="1" Margin="12,0,0,0" IsVisible="{Binding Export.IsIdle}">
-                        <Button x:Name="ExportButton" Classes="accent export-main" Classes.video="{Binding Export.IsVideoButton}"
-                                Classes.audio="{Binding Export.IsAudioButton}" Classes.convert="{Binding Export.IsConvertMode}"
+                        <Button x:Name="ExportButton" Classes="accent export-main" Classes.video="{Binding Export.IsVideoMode}"
+                                Classes.audio="{Binding Export.IsAudioMode}" Classes.convert="{Binding Export.IsConvertMode}"
                                 Padding="22,6" Command="{Binding Export.ExportCommand}">
                             <Panel>
                                 <TextBlock Classes="video-label" Text="Export video" HorizontalAlignment="Center" />
@@ -73,7 +73,7 @@
                                 <TextBlock Classes="convert-label" Text="Convert audio" HorizontalAlignment="Center" />
                             </Panel>
                         </Button>
-                        <Button x:Name="ExportModeButton" Classes="accent export-mode" Classes.audio="{Binding Export.IsAudioButton}"
+                        <Button x:Name="ExportModeButton" Classes="accent export-mode" Classes.audio="{Binding Export.IsAudioMode}"
                                 Classes.convert="{Binding Export.IsConvertMode}"
                                 Padding="7,6" VerticalAlignment="Stretch"
                                 ToolTip.Tip="Export the video, extract only its audio, or convert the Audio tab's files">
@@ -81,9 +81,9 @@
                             <Button.Flyout>
                                 <MenuFlyout Placement="TopEdgeAlignedRight">
                                     <MenuItem Header="Export video" ToggleType="Radio" GroupName="ExportMode"
-                                              IsChecked="{Binding Export.IsVideoButton, Mode=OneWay}" Command="{Binding Export.UseVideoModeCommand}" />
+                                              IsChecked="{Binding Export.IsVideoMode, Mode=OneWay}" Command="{Binding Export.UseVideoModeCommand}" />
                                     <MenuItem Header="Extract audio" ToggleType="Radio" GroupName="ExportMode"
-                                              IsChecked="{Binding Export.IsAudioButton, Mode=OneWay}" Command="{Binding Export.UseAudioModeCommand}" />
+                                              IsChecked="{Binding Export.IsAudioMode, Mode=OneWay}" Command="{Binding Export.UseAudioModeCommand}" />
                                     <MenuItem Header="Convert audio" ToggleType="Radio" GroupName="ExportMode"
                                               IsChecked="{Binding Export.IsConvertMode, Mode=OneWay}" Command="{Binding Export.UseConvertModeCommand}"
                                               ToolTip.Tip="Convert every file on the Audio tab to another audio format" />
