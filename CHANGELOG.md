@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+New audio conversion mode for bunch conversion, audio de-sync repair tool (experimental) to fix stream records gaps and lags, and hude UI improvement for Linux, especially on Hyprland!
+
+Minimal ffmpeg version moved from 5.0 to 5.1.
+
+## [3.0.0] - 2026-12-03
 ### Added
 - **Repair de-sync** (*Tools* menu): finds the places where a video's audio timestamps break and cuts the clips
   around them, so the sound stays in sync with the picture in the preview and in every export. Breaks are gaps in
