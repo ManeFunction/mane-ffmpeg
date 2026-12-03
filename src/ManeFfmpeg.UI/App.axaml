@@ -260,7 +260,7 @@
         <Style Selector="Button.export-main:not(.video) TextBlock.video-label, Button.export-main:not(.audio) TextBlock.audio-label, Button.export-main:not(.convert) TextBlock.convert-label">
             <Setter Property="Opacity" Value="0" />
         </Style>
-        <Style Selector="Button.accent.audio /template/ ContentPresenter#PART_ContentPresenter">
+        <Style Selector="Button.accent.audio:not(:disabled) /template/ ContentPresenter#PART_ContentPresenter">
             <Setter Property="Background" Value="{StaticResource SaveAudioBrush}" />
             <Setter Property="BorderBrush" Value="{StaticResource SaveAudioBrush}" />
             <Setter Property="Foreground" Value="White" />
@@ -275,7 +275,7 @@
             <Setter Property="BorderBrush" Value="{StaticResource SaveAudioPressedBrush}" />
             <Setter Property="Foreground" Value="White" />
         </Style>
-        <Style Selector="Button.accent.convert /template/ ContentPresenter#PART_ContentPresenter">
+        <Style Selector="Button.accent.convert:not(:disabled) /template/ ContentPresenter#PART_ContentPresenter">
             <Setter Property="Background" Value="{StaticResource ConvertAudioBrush}" />
             <Setter Property="BorderBrush" Value="{StaticResource ConvertAudioBrush}" />
             <Setter Property="Foreground" Value="White" />
