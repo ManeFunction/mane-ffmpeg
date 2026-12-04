@@ -204,6 +204,13 @@ Files on disk:
 - Caches (waveforms, the silence file used by previews): `~/Library/Caches/Mane FFmpeg/` (Linux: `~/.cache/mane-ffmpeg/`, Windows: `%LOCALAPPDATA%\Mane FFmpeg\Cache\`).
 - Log: `~/Library/Logs/Mane FFmpeg/app.log` (Linux: `~/.cache/mane-ffmpeg/app.log`, Windows: `%LOCALAPPDATA%\Mane FFmpeg\Logs\app.log`).
 
+## Known issues
+
+- **ffmpeg 9.1: AAC can hang.** ffmpeg 9.1's rewritten AAC encoder loops forever on some audio, for example mostly-silent mono audio at 192 kbps. ffmpeg 9.0.2 converts the same file in under a second.
+  - The app stops an ffmpeg that makes no progress for 2 minutes and reports the export or conversion as failed.
+  - With ffmpeg 9.1, the main window and **Settings** show a warning.
+  - Workaround: pick another AAC bitrate, another format, or install ffmpeg 9.0 (`choco install ffmpeg --version 9.0.2` on Windows).
+
 ## Notes and limitations
 
 - **libmpv from IINA.** It resolves its dependencies through `@rpath`, so the app needs `DYLD_FALLBACK_LIBRARY_PATH` set when it starts.

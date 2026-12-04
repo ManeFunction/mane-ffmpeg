@@ -31,12 +31,13 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg libmpv2
 
+      # ffmpeg is pinned to 9.0.2: 9.1's AAC encoder hangs on mono audio at 192 kbps (README, "Known issues").
       # The same pinned libmpv-2.dll the Windows release bundles, found on PATH by the tests.
       - name: Install ffmpeg and libmpv (Windows)
         if: runner.os == 'Windows'
         shell: bash
         run: |
-          choco install ffmpeg -y --no-progress
+          choco install ffmpeg --version 9.0.2 -y --no-progress
           command -v 7zz || command -v 7z || command -v 7za || choco install 7zip -y --no-progress
           scripts/package-windows.sh --libmpv-only win-x64 "$RUNNER_TEMP/libmpv"
           echo "$RUNNER_TEMP/libmpv" >> "$GITHUB_PATH"

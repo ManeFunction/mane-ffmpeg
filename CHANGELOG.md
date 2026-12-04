@@ -7,11 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-12-03
+
 New audio conversion mode for bunch conversion, audio de-sync repair tool (experimental) to fix stream records gaps and lags, and hude UI improvement for Linux, especially on Hyprland!
 
 Minimal ffmpeg version moved from 5.0 to 5.1.
 
-## [3.0.0] - 2026-12-03
 ### Added
 - **Repair de-sync** (*Tools* menu): finds the places where a video's audio timestamps break and cuts the clips
   around them, so the sound stays in sync with the picture in the preview and in every export. Breaks are gaps in
@@ -31,6 +32,7 @@ Minimal ffmpeg version moved from 5.0 to 5.1.
   replaced, and the originals stay as they are. While the mode is on, the Files panel stays on the *Audio* tab. If the
   mode switched to that tab itself, it goes back to *Video* when you leave the mode. The project is read-only while
   files convert.
+- With ffmpeg 9.1, the main window and Settings warn about its AAC encoder hang. See *Known issues* in the README.
 
 ### Changed
 - *Check clipping* moved into the new *Tools* menu next to the timeline's duration. While a check runs, the *Tools*
@@ -60,6 +62,8 @@ Minimal ffmpeg version moved from 5.0 to 5.1.
 - Linux: tooltips, menus and dropdowns are drawn inside the window. As separate windows, a window manager could
   focus each one as it opened (Hyprland does), so the main window flickered while you hovered over buttons. A popup
   now can't extend past the window's edge: near an edge it moves inward, and in a small window a long dropdown scrolls.
+- An ffmpeg that stops making progress for 2 minutes is stopped, and the export or conversion fails with an error
+  instead of running forever. ffmpeg 9.1's AAC encoder hangs this way on some audio (mono at 192 kbps).
 
 ## [2.5.0] - 2026-11-25
 ### Added

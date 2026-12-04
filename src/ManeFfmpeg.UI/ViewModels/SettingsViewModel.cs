@@ -105,7 +105,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
     {
         CanInstall = SetupViewModel.IsNeeded;
         FfmpegStatus = _app.Tools is { } tools
-            ? $"{tools.VersionText}\n{tools.Ffmpeg}\n{tools.Ffprobe}"
+            ? $"{tools.VersionText}\n{tools.Ffmpeg}\n{tools.Ffprobe}" + (tools.KnownIssue is { } issue ? $"\nKnown issue: {issue}" : "")
             : _app.ToolsError ?? "Not found";
         MpvStatus = MpvLibrary.IsLoaded
             ? $"libmpv {MpvLibrary.ApiVersion} (client API)\n{MpvLibrary.LoadedPath}"

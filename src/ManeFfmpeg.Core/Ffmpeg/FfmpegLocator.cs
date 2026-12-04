@@ -15,6 +15,12 @@ public sealed record FfmpegTools(string Ffmpeg, string Ffprobe, string VersionTe
     public static IReadOnlyList<string> Quiet { get; } = ["-nostdin", "-hide_banner", "-loglevel", "error"];
 
     public bool IsTooOld => Version is { } v && v < Minimum;
+
+    /// <summary>A known bug of this ffmpeg version that affects the app, or null (see README, "Known issues").</summary>
+    public string? KnownIssue => Version is { Major: 9, Minor: 1 }
+        ? $"ffmpeg {Version.ToString(2)}'s AAC encoder can hang (seen on mono audio at 192 kbps): such exports stop after "
+          + "2 minutes with an error. Pick another AAC bitrate, or use ffmpeg 9.0."
+        : null;
 }
 
 public static partial class FfmpegLocator
