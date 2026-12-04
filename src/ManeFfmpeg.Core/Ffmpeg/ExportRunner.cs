@@ -216,6 +216,9 @@ public sealed class ExportRunner(FfmpegTools tools)
 
         public void Saw(TimeSpan position, TimeSpan now)
         {
+            // ffmpeg 8 reports a made-up position, racing far past the end, while it writes nothing: that isn't progress.
+            if (duration > TimeSpan.Zero && position > duration * 1.5 + TimeSpan.FromSeconds(5))
+                return;
             lock (_lock)
             {
                 if (position > _position)
