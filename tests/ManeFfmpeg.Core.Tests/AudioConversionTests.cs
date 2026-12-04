@@ -285,8 +285,18 @@ public class AudioConversionTests(FfmpegFixture media) : IClassFixture<FfmpegFix
                 continue;
             var options = Options(format.Id, q, folder: output, rate: format.SampleRates?.Contains(48000) == false ? null : 48000, channels: 1);
             using var session = new ExportSession("Converting", "Test", _ => new MemoryStream());
-            var report = await AudioConversion.ConvertAsync(
+            var run = AudioConversion.ConvertAsync(
                 [new AudioConversionInput($"{format.Id}{q}", media.Tone, info.AudioStreams[0].Index, info.Duration)], options, tools, session, null);
+            // A 3-second tone converts in well under a second: one that stalls is named instead of hanging the run.
+            if (await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(60))) != run)
+            {
+                failures.Add($"{format.Id} / {format.Qualities[q].Label}: still running after 60 s");
+                session.Cancel();
+                if (await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(30))) != run)
+                    failures.Add($"{format.Id} / {format.Qualities[q].Label}: didn't stop 30 s after cancel");
+                continue;
+            }
+            var report = await run;
             failures.AddRange(report.Failures.Select(f => $"{format.Id} / {format.Qualities[q].Label}: {f}"));
         }
         Assert.Empty(failures);
