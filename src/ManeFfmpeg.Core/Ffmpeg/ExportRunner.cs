@@ -30,6 +30,14 @@ public sealed class ExportRunner(FfmpegTools tools)
 
     private readonly Lock _lock = new();
 
+    /// <summary>
+    /// How long ffmpeg may run (pauses left out) without its output moving before it counts as stuck and is stopped: some
+    /// encoders in some ffmpeg builds loop forever (ffmpeg 9.1's AAC at 192 kbps mono). The slowest real encode still
+    /// writes a frame every few seconds. The end of a step doesn't count: finishing a file (moving an mp4's index to the
+    /// front) writes no progress.
+    /// </summary>
+    public TimeSpan StallTimeout { get; init; } = TimeSpan.FromMinutes(2);
+
     /// <summary>Time spent running, pauses left out.</summary>
     private readonly Stopwatch _clock = new();
 
@@ -101,8 +109,10 @@ public sealed class ExportRunner(FfmpegTools tools)
                 var stepStart = doneBefore;
                 var stepStarted = Stopwatch.GetTimestamp();
                 var runningBefore = RunningTime();
+                var watch = new StallWatch(step.Duration, runningBefore);
                 parser.Updated += p =>
                 {
+                    watch.Saw(p.Position, RunningTime());
                     var position = p.Position > step.Duration ? step.Duration : p.Position;
                     var done = stepStart + position;
                     var fraction = total > TimeSpan.Zero ? Math.Clamp(done / total, 0, 1) : 0;
@@ -116,6 +126,7 @@ public sealed class ExportRunner(FfmpegTools tools)
                     ? shift.ArgumentsFor(TimeFormat.Seconds(await ConcatShiftAsync(shift.ListPath, ct)))
                     : step.Arguments;
 
+                using var stalled = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 var command = Platform.Current.StartPausable(tools.Ffmpeg, arguments, OnStarted, parser.Feed, line =>
                 {
                     lock (log)
@@ -124,11 +135,22 @@ public sealed class ExportRunner(FfmpegTools tools)
                         if (log.Count > LogLines)
                             log.Dequeue();
                     }
-                }, ct);
+                }, stalled.Token);
                 CommandResult result;
                 try
                 {
-                    result = await command;
+                    result = await WatchAsync(command, watch, stalled);
+                }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                {
+                    await DeleteOutputAsync(outputPath, outputTouched);
+                    var minutes = StallTimeout.TotalMinutes;
+                    var message = $"ffmpeg stopped making progress ({step.Title}) and was stopped after {(minutes >= 1 ? $"{minutes:0.#} min" : $"{StallTimeout.TotalSeconds:0} s")}";
+                    string text;
+                    lock (log)
+                        text = string.Join('\n', log);
+                    AppLog.Write($"{message}\n{text}");
+                    return new ExportResult(ExportOutcome.Failed, message, RunningTime(), text);
                 }
                 finally
                 {
@@ -168,6 +190,46 @@ public sealed class ExportRunner(FfmpegTools tools)
         finally
         {
             await TryDeleteDirectoryAsync(workDirectory);
+        }
+    }
+
+    /// <summary>Waits for <paramref name="command"/>, cancelling <paramref name="stalled"/> once ffmpeg is stuck.</summary>
+    private async Task<CommandResult> WatchAsync(CommandTask<CommandResult> command, StallWatch watch, CancellationTokenSource stalled)
+    {
+        var check = StallTimeout < TimeSpan.FromSeconds(10) ? StallTimeout / 4 : TimeSpan.FromSeconds(1);
+        while (true)
+        {
+            var finished = await Task.WhenAny(command.Task, Task.Delay(check, CancellationToken.None));
+            if (finished == command.Task)
+                return await command;
+            if (watch.IsStuck(RunningTime(), StallTimeout))
+                stalled.Cancel();
+        }
+    }
+
+    /// <summary>When ffmpeg's output last moved, in running time.</summary>
+    private sealed class StallWatch(TimeSpan duration, TimeSpan started)
+    {
+        private readonly Lock _lock = new();
+        private TimeSpan _position = TimeSpan.MinValue;
+        private TimeSpan _moved = started;
+
+        public void Saw(TimeSpan position, TimeSpan now)
+        {
+            lock (_lock)
+            {
+                if (position > _position)
+                {
+                    _position = position;
+                    _moved = now;
+                }
+            }
+        }
+
+        public bool IsStuck(TimeSpan now, TimeSpan timeout)
+        {
+            lock (_lock)
+                return now - _moved > timeout && (duration <= TimeSpan.Zero || _position < duration - TimeSpan.FromSeconds(1));
         }
     }
 
