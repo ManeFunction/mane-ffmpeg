@@ -66,6 +66,15 @@ Built with C#, .NET 10 and Avalonia 12.
     own), so removing and adding them again rearranges them. Each is an Automator workflow in `~/Library/Services`
     that starts the app; it always runs the preset as it is now, follows renames (keeping its place) and is removed
     with the preset.
+- **Export frames**
+  - The export button's orange mode (in the ▾ next to it; needs a video). Move the playhead to a frame and press M (or
+    *Mark frame*) to mark it; the marks show as orange pins on the ruler. M on a marked frame unmarks it, a click on a
+    pin goes to its frame, and *Clear marks* removes them all. Marks are undoable and saved with the project, and they
+    belong to the video's frame, so they move with their clip when it is moved, trimmed or split.
+  - *Export frames* asks for the picture format (PNG, JPEG, WebP, AVIF, JPEG XL, TIFF or BMP; formats your ffmpeg can't
+    write are greyed out), its quality, the size (original, half, quarter, or at most a width), whether to crop like the
+    exported video, and the folder. Each marked frame is saved exactly as the preview shows it, named after its video and
+    its time in it (`holiday_00-01-23.456.png`); existing files are never replaced.
 - **Export**
   - The progress bar, ETA, speed and Cancel button all stay inside the window.
   - A system notification appears when an export finishes or fails.
@@ -176,6 +185,7 @@ The integration tests check A/V sync of real exports. They use synthetic video w
 | Alt+Shift+← / → | Audio 1 frame earlier / later |
 | I / O / Enter | Mark In / Out / add the range (source preview) |
 | C | Crop the picture on the preview; Enter or Esc finishes |
+| M | Mark or unmark the frame at the playhead (*Export frames* mode) |
 | Esc | Finish cropping / back to the timeline / clear the selection; closes Presets, Settings and message dialogs (as Cancel) |
 | ⌘Z / ⇧⌘Z | Undo / redo (Ctrl on Linux and Windows) |
 | ⌘N, ⌘O, ⌘S, ⇧⌘S, ⌘E, ⌘W | New window, open, save, save as, export, close |

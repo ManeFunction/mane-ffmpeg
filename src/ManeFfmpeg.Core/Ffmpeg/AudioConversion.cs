@@ -1,7 +1,5 @@
 using System.Collections.Concurrent;
 using System.Globalization;
-using CliWrap;
-using CliWrap.Buffered;
 using ManeFfmpeg.Core.Persistence;
 
 namespace ManeFfmpeg.Core.Ffmpeg;
@@ -338,45 +336,10 @@ public static class AudioConversion
             [.. failures.OrderBy(f => f.Index).Select(f => f.Message)], cancelled, DateTime.UtcNow - started);
     }
 
-    private static readonly ConcurrentDictionary<string, Task<IReadOnlySet<string>>> EncoderCache = new();
-
-    /// <summary>
-    /// The audio encoders <paramref name="tools"/>' ffmpeg has (asked once per ffmpeg); empty when it can't be asked,
-    /// which isn't kept, so the next call asks again.
-    /// </summary>
-    public static async Task<IReadOnlySet<string>> AudioEncodersAsync(FfmpegTools tools)
-    {
-        var task = EncoderCache.GetOrAdd(tools.Ffmpeg, ListAudioEncodersAsync);
-        var encoders = await task;
-        if (encoders.Count == 0)
-            EncoderCache.TryRemove(new KeyValuePair<string, Task<IReadOnlySet<string>>>(tools.Ffmpeg, task));
-        return encoders;
-    }
-
-    private static async Task<IReadOnlySet<string>> ListAudioEncodersAsync(string ffmpeg)
-    {
-        try
-        {
-            var result = await Cli.Wrap(ffmpeg).WithArguments(["-hide_banner", "-encoders"])
-                .WithValidation(CommandResultValidation.None).ExecuteBufferedAsync();
-            return ParseAudioEncoders(result.StandardOutput);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            return new HashSet<string>();
-        }
-    }
+    /// <summary>The audio encoders <paramref name="tools"/>' ffmpeg has; empty when it can't be asked.</summary>
+    public static Task<IReadOnlySet<string>> AudioEncodersAsync(FfmpegTools tools) => FfmpegEncoders.OfTypeAsync(tools, 'A');
 
     /// <summary>The audio encoders in <c>ffmpeg -encoders</c>' output (" A....D libmp3lame  …").</summary>
-    internal static IReadOnlySet<string> ParseAudioEncoders(string text)
-    {
-        var encoders = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var line in text.Split('\n'))
-        {
-            var parts = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            if (parts.Length >= 2 && parts[0].Length == 6 && parts[0][0] == 'A' && parts[1] != "=")
-                encoders.Add(parts[1]);
-        }
-        return encoders;
-    }
+    internal static IReadOnlySet<string> ParseAudioEncoders(string text) =>
+        FfmpegEncoders.Parse(text).Where(e => e.Value == 'A').Select(e => e.Key).ToHashSet(StringComparer.Ordinal);
 }

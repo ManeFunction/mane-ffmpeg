@@ -1,0 +1,79 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:ManeFfmpeg.UI.ViewModels"
+        xmlns:ffmpeg="using:ManeFfmpeg.Core.Ffmpeg"
+        x:Class="ManeFfmpeg.UI.Views.SaveFramesWindow"
+        x:DataType="vm:SaveFramesViewModel"
+        Title="Export Frames" Width="480" SizeToContent="Height" CanResize="False"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Icon="/Assets/app.ico">
+    <StackPanel Margin="20" Spacing="14">
+        <StackPanel Spacing="4">
+            <TextBlock Text="{Binding Heading}" FontSize="16" FontWeight="SemiBold" />
+            <TextBlock Text="Each frame marked on the timeline is saved as a picture, named after its video and its time in it."
+                       Classes="dim" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="8">
+            <TextBlock Text="Format" VerticalAlignment="Center" />
+            <ComboBox Grid.Column="1" ItemsSource="{Binding Formats}" SelectedItem="{Binding SelectedFormat}" HorizontalAlignment="Stretch">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:ImageFormatChoice">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Text="{Binding Label}" Opacity="{Binding Available, Converter={x:Static vm:ConvertAudioWindowConverters.AvailableOpacity}}" />
+                            <TextBlock Grid.Column="1" Text="{Binding Group}" Classes="dim" FontSize="11" Margin="12,0,0,0"
+                                       VerticalAlignment="Center" />
+                        </Grid>
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
+
+            <TextBlock Grid.Row="1" Text="{Binding QualityName}" VerticalAlignment="Center" />
+            <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding Qualities}" SelectedItem="{Binding SelectedQuality}"
+                      HorizontalAlignment="Stretch">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="ffmpeg:ImageQuality">
+                        <TextBlock Text="{Binding Label}" />
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
+
+            <TextBlock Grid.Row="2" Text="Size" VerticalAlignment="Center" />
+            <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding Sizes}" SelectedItem="{Binding SelectedSize}"
+                      HorizontalAlignment="Stretch">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="ffmpeg:FrameSize">
+                        <TextBlock Text="{Binding Label}" />
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
+
+            <TextBlock Grid.Row="3" Text="Crop" VerticalAlignment="Center" />
+            <CheckBox Grid.Row="3" Grid.Column="1" Content="Crop like the exported video" IsChecked="{Binding CropChecked}"
+                      IsEnabled="{Binding HasCrop}"
+                      ToolTip.Tip="Uses the project's crop (C on the preview); without one, the whole frame is saved" />
+        </Grid>
+
+        <TextBlock Text="{Binding FormatHint}" Classes="dim" TextWrapping="Wrap" FontSize="12" />
+
+        <StackPanel Spacing="6">
+            <TextBlock Text="Save to folder" />
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBox Text="{Binding OutputFolder}" Margin="0,0,4,0" PlaceholderText="Choose a folder…" />
+                <Button Grid.Column="1" Classes="tool" Content="Choose…" Command="{Binding ChooseFolderCommand}" />
+            </Grid>
+            <TextBlock Text="{Binding FolderHint}" IsVisible="{Binding FolderHint, Converter={x:Static ObjectConverters.IsNotNull}}"
+                       Foreground="{StaticResource ErrorBrush}" FontSize="12" TextWrapping="Wrap" />
+            <TextBlock Text="Existing files are never replaced: “-2”, “-3”… are added to the name." Classes="dim" FontSize="12"
+                       TextWrapping="Wrap" />
+        </StackPanel>
+
+        <Grid ColumnDefinitions="*,Auto" Margin="0,4,0,0">
+            <TextBlock Text="{Binding Summary}" Classes="dim" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                       FontSize="12" Margin="0,0,12,0" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                <Button Content="Cancel" Command="{Binding CancelCommand}" IsCancel="True" MinWidth="90" />
+                <Button Content="Export" Command="{Binding SaveCommand}" Classes="accent frames" IsDefault="True" MinWidth="90" />
+            </StackPanel>
+        </Grid>
+    </StackPanel>
+</Window>

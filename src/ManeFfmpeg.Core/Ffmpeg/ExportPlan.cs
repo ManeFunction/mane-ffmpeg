@@ -26,6 +26,9 @@ public enum ExportMode
 
     /// <summary>Audio alone (an audio preset): every clip's audio trimmed and joined in a filter graph, then encoded.</summary>
     AudioEncode,
+
+    /// <summary>One frame of a video saved as a picture (Export frames).</summary>
+    Frame,
 }
 
 public sealed record ExportJob

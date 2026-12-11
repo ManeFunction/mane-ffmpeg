@@ -1,0 +1,38 @@
+using Avalonia.Controls;
+using Avalonia.Platform.Storage;
+using ManeFfmpeg.Core.Ffmpeg;
+using ManeFfmpeg.UI.Services;
+using ManeFfmpeg.UI.ViewModels;
+
+namespace ManeFfmpeg.UI.Views;
+
+/// <summary>The Export frames dialog (see <see cref="SaveFramesViewModel"/>); closes with the options, or null.</summary>
+public partial class SaveFramesWindow : Window
+{
+    public SaveFramesWindow()
+    {
+        InitializeComponent();
+        // Its folder field needs Cut, Copy and Paste, which macOS only offers through the Edit menu.
+        EditMenu.Attach(this);
+    }
+
+    public SaveFramesWindow(SaveFramesViewModel vm) : this()
+    {
+        DataContext = vm;
+        vm.RequestClose = options => Close(options);
+        vm.PickFolder = async () =>
+        {
+            var start = vm.OutputFolder is { } folder && Directory.Exists(folder)
+                ? await StorageProvider.TryGetFolderFromPathAsync(folder) : null;
+            var picked = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+            {
+                Title = "Export frames to",
+                AllowMultiple = false,
+                SuggestedStartLocation = start,
+            });
+            return picked.FirstOrDefault()?.TryGetLocalPath();
+        };
+    }
+
+    public Task<FrameExportOptions?> ShowAsync(Window owner) => this.ShowModal<FrameExportOptions?>(owner);
+}

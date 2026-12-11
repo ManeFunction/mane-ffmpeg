@@ -61,22 +61,24 @@
                                 ToolTip.Tip="Name the file after the project / first video" />
                     </Grid>
                     <!-- [ Export video |▼]: the main part exports, the arrow switches it between exporting the video,
-                         extracting the audio (green) and converting the Audio tab's files (purple). All labels are laid out, so
-                         the button keeps its width in every state. -->
+                         extracting the audio (green), converting the Audio tab's files (purple) and saving the frames marked
+                         on the timeline (orange). All labels are laid out, so the button keeps its width in every state. -->
                     <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="1" Margin="12,0,0,0" IsVisible="{Binding Export.IsIdle}">
                         <Button x:Name="ExportButton" Classes="accent export-main" Classes.video="{Binding Export.IsVideoMode}"
                                 Classes.audio="{Binding Export.IsAudioMode}" Classes.convert="{Binding Export.IsConvertMode}"
+                                Classes.frames="{Binding Export.IsFramesMode}"
                                 Padding="22,6" Command="{Binding Export.ExportCommand}">
                             <Panel>
                                 <TextBlock Classes="video-label" Text="Export video" HorizontalAlignment="Center" />
                                 <TextBlock Classes="audio-label" Text="Extract audio" HorizontalAlignment="Center" />
                                 <TextBlock Classes="convert-label" Text="Convert audio" HorizontalAlignment="Center" />
+                                <TextBlock Classes="frames-label" Text="Export frames" HorizontalAlignment="Center" />
                             </Panel>
                         </Button>
                         <Button x:Name="ExportModeButton" Classes="accent export-mode" Classes.audio="{Binding Export.IsAudioMode}"
-                                Classes.convert="{Binding Export.IsConvertMode}"
+                                Classes.convert="{Binding Export.IsConvertMode}" Classes.frames="{Binding Export.IsFramesMode}"
                                 Padding="7,6" VerticalAlignment="Stretch"
-                                ToolTip.Tip="Export the video, extract only its audio, or convert the Audio tab's files">
+                                ToolTip.Tip="Export the video, extract only its audio, convert the Audio tab's files, or save marked frames as pictures">
                             <PathIcon Data="{StaticResource IconChevronDown}" Width="10" Height="10" />
                             <Button.Flyout>
                                 <MenuFlyout Placement="TopEdgeAlignedRight">
@@ -87,6 +89,9 @@
                                     <MenuItem Header="Convert audio" ToggleType="Radio" GroupName="ExportMode"
                                               IsChecked="{Binding Export.IsConvertMode, Mode=OneWay}" Command="{Binding Export.UseConvertModeCommand}"
                                               ToolTip.Tip="Convert every file on the Audio tab to another audio format" />
+                                    <MenuItem Header="Export frames" ToggleType="Radio" GroupName="ExportMode"
+                                              IsChecked="{Binding Export.IsFramesMode, Mode=OneWay}" Command="{Binding Export.UseFramesModeCommand}"
+                                              ToolTip.Tip="Mark frames on the timeline (M) and save them as pictures; needs a video" />
                                 </MenuFlyout>
                             </Button.Flyout>
                         </Button>
@@ -104,7 +109,7 @@
                 <Grid ColumnDefinitions="*,Auto,Auto" MinHeight="28">
                     <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding Export.IsExporting}">
                         <ProgressBar Value="{Binding Export.ExportProgress}" Minimum="0" Maximum="100" Height="8" VerticalAlignment="Center"
-                                     Classes.convert="{Binding Export.IsConvertingAudio}" />
+                                     Classes.convert="{Binding Export.IsConvertingAudio}" Classes.frames="{Binding Export.IsFramesMode}" />
                         <TextBlock Grid.Column="1" Text="{Binding Export.ExportProgressText}" Margin="12,0,0,0" VerticalAlignment="Center"
                                    FontFeatures="tnum" />
                     </Grid>
@@ -449,6 +454,14 @@
                             <CheckBox x:Name="SnapCheckBox" Content="Snap to keyframes" IsChecked="{Binding SnapToKeyframes}" Margin="10,0,0,0" FontSize="12"
                                       IsEnabled="{Binding IsTimelineEditable}"
                                       ToolTip.Tip="Show keyframes and split on them — needed for exact stream-copy cuts" />
+                            <!-- Export frames: mark the frame at the playhead (M), or clear every mark -->
+                            <StackPanel Orientation="Horizontal" Spacing="4" Margin="10,0,0,0" IsVisible="{Binding IsFramesMode}">
+                                <Button x:Name="FrameMarkButton" Classes="tool frames" Content="{Binding FrameMarkText}"
+                                        Command="{Binding ToggleFrameMarkCommand}"
+                                        ToolTip.Tip="Mark the frame at the playhead to save it as a picture, or unmark it. Click a mark's pin on the ruler to go to it." />
+                                <Button Classes="tool" Content="Clear marks" Command="{Binding ClearFrameMarksCommand}" />
+                                <TextBlock Text="{Binding FrameMarksText}" Classes="dim" VerticalAlignment="Center" Margin="4,0,0,0" />
+                            </StackPanel>
                         </StackPanel>
                         <TextBlock Grid.Column="1" Text="{Binding StatusMessage}" Classes="dim" VerticalAlignment="Center"
                                    TextTrimming="CharacterEllipsis" Margin="12,0" />

@@ -295,6 +295,9 @@ public partial class MainWindow : Window, IMainWindowView
             case Key.O when vm.Preview.CanMark:
                 vm.Preview.SetMarkOutCommand.Execute(null);
                 break;
+            case Key.M when vm.IsFramesMode && !shift && !alt:
+                vm.ToggleFrameMarkCommand.Execute(null);
+                break;
             case Key.C when !shift && !alt:
                 vm.Preview.ToggleCropCommand.Execute(null);
                 break;
@@ -775,6 +778,8 @@ public partial class MainWindow : Window, IMainWindowView
     public Task<int> AskAsync(string title, string message, params string[] buttons) => Dialogs.AskAsync(this, title, message, buttons);
 
     public Task<AudioConversionOptions?> AskAudioConversionAsync(ConvertAudioViewModel dialog) => new ConvertAudioWindow(dialog).ShowAsync(this);
+
+    public Task<FrameExportOptions?> AskFrameExportAsync(SaveFramesViewModel dialog) => new SaveFramesWindow(dialog).ShowAsync(this);
 
     public void ShowPresets(PresetKind kind) => new PresetsWindow(kind).ShowModal(this);
 

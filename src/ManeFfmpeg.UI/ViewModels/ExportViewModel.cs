@@ -31,6 +31,9 @@ public sealed partial class ExportViewModel : ViewModelBase, IExportBar, IDispos
     /// <summary>Convert audio, which runs in this bar in the convert mode.</summary>
     private readonly AudioConversionController _conversion;
 
+    /// <summary>Export frames, which runs in this bar in the frames mode.</summary>
+    private readonly FrameSaveController _frames;
+
     /// <summary>An existing output file the user agreed to replace (in the save dialog or when asked).</summary>
     private string? _confirmedOutputPath;
 
@@ -69,12 +72,12 @@ public sealed partial class ExportViewModel : ViewModelBase, IExportBar, IDispos
     public ObservableCollection<Preset> Presets { get; } = [];
 
     /// <summary>
-    /// What the export button does: export the video (blue), save the timeline's audio alone (green), or convert every
-    /// file on the Audio tab (purple). Converting doesn't use the preset or output path: its dialog asks for the format
-    /// and folder.
+    /// What the export button does: export the video (blue), save the timeline's audio alone (green), convert every
+    /// file on the Audio tab (purple) or save the frames marked on the timeline as pictures (orange). Converting and
+    /// saving frames don't use the preset or output path: their dialogs ask for the format and folder.
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsVideoMode), nameof(IsAudioMode), nameof(IsConvertMode), nameof(Kind),
+    [NotifyPropertyChangedFor(nameof(IsVideoMode), nameof(IsAudioMode), nameof(IsConvertMode), nameof(IsFramesMode), nameof(Kind),
         nameof(OutputExtensionHint), nameof(UsesPresets), nameof(OutputDisplay))]
     public partial ExportButtonMode Mode { get; set; }
 
@@ -84,8 +87,13 @@ public sealed partial class ExportViewModel : ViewModelBase, IExportBar, IDispos
 
     public bool IsConvertMode => Mode == ExportButtonMode.Convert;
 
-    /// <summary>The preset and output path can be changed: not while exporting, and not used for converting audio.</summary>
-    public bool UsesPresets => IsIdle && !IsConvertMode;
+    public bool IsFramesMode => Mode == ExportButtonMode.Frames;
+
+    /// <summary>
+    /// The preset and output path can be changed: not while exporting, and not used for converting audio or saving
+    /// frames.
+    /// </summary>
+    public bool UsesPresets => IsIdle && !IsConvertMode && !IsFramesMode;
 
     /// <summary>The Audio tab's files are being converted; the project is read-only meanwhile.</summary>
     [ObservableProperty]
@@ -108,7 +116,7 @@ public sealed partial class ExportViewModel : ViewModelBase, IExportBar, IDispos
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsIdle), nameof(UsesPresets))]
     [NotifyCanExecuteChangedFor(nameof(ExportCommand), nameof(CancelExportCommand), nameof(PauseExportCommand), nameof(UseVideoModeCommand),
-        nameof(UseAudioModeCommand), nameof(UseConvertModeCommand))]
+        nameof(UseAudioModeCommand), nameof(UseConvertModeCommand), nameof(UseFramesModeCommand))]
     public partial bool IsExporting { get; private set; }
 
     [ObservableProperty]
@@ -143,7 +151,7 @@ public sealed partial class ExportViewModel : ViewModelBase, IExportBar, IDispos
 
     private bool CanPauseExport => IsExporting && !IsExportPaused;
 
-    public string OutputDisplay => IsConvertMode ? "Chosen when converting" : OutputPath ?? (DefaultOutputPath() is { } p ? $"{p}  (automatic)" : "Choose where to save…");
+    public string OutputDisplay => IsConvertMode ? "Chosen when converting" : IsFramesMode ? "Chosen when exporting frames" : OutputPath ?? (DefaultOutputPath() is { } p ? $"{p}  (automatic)" : "Choose where to save…");
 
     public string OutputExtensionHint => SelectedPreset is { Extension.Length: > 0 } p ? $".{p.Extension}"
         : IsAudioMode ? "by audio codec" : "same as source";
@@ -152,11 +160,20 @@ public sealed partial class ExportViewModel : ViewModelBase, IExportBar, IDispos
     {
         _owner = owner;
         _conversion = new AudioConversionController(owner, this);
+        _frames = new FrameSaveController(owner, this);
         _planTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(400), DispatcherPriority.Background, OnPlanTimer);
         ReloadPresets();
-        Mode = _app.Settings.Current.ExportButton;
+        // Export frames needs a video, which a new window doesn't have yet: it starts as Export video.
+        Mode = _app.Settings.Current.ExportButton is ExportButtonMode.Frames ? ExportButtonMode.Video : _app.Settings.Current.ExportButton;
         _app.Presets.Changed += OnPresetsChanged;
-        owner.StateChanged += (_, _) => InvalidatePlanPreview();
+        owner.StateChanged += (_, _) =>
+        {
+            UseFramesModeCommand.NotifyCanExecuteChanged();
+            // Export frames needs a video: removing the last one goes back to exporting the video.
+            if (IsFramesMode && State.Sources.Count == 0)
+                Mode = ExportButtonMode.Video;
+            InvalidatePlanPreview();
+        };
         owner.Catalog.Changed += _ => InvalidatePlanPreview();
         owner.PropertyChanged += (_, e) =>
         {
@@ -234,7 +251,8 @@ public sealed partial class ExportViewModel : ViewModelBase, IExportBar, IDispos
 
     partial void OnModeChanged(ExportButtonMode oldValue, ExportButtonMode newValue)
     {
-        if (_app.Settings.Current.ExportButton != newValue || _app.Settings.Current.ExportMode is null)
+        // Export frames isn't remembered: it needs a video, and windows open without one.
+        if (newValue != ExportButtonMode.Frames && (_app.Settings.Current.ExportButton != newValue || _app.Settings.Current.ExportMode is null))
             _app.Settings.Update(s => s.WithExportButton(newValue));
         if (KindOf(oldValue) != KindOf(newValue))
         {
@@ -251,6 +269,8 @@ public sealed partial class ExportViewModel : ViewModelBase, IExportBar, IDispos
         }
         if ((oldValue == ExportButtonMode.Convert) != (newValue == ExportButtonMode.Convert))
             _owner.OnConvertModeChanged(newValue == ExportButtonMode.Convert);
+        if ((oldValue == ExportButtonMode.Frames) != (newValue == ExportButtonMode.Frames))
+            _owner.OnFramesModeChanged();
         InvalidatePlanPreview();
     }
 
@@ -262,6 +282,12 @@ public sealed partial class ExportViewModel : ViewModelBase, IExportBar, IDispos
 
     [RelayCommand(CanExecute = nameof(IsIdle))]
     private void UseConvertMode() => Mode = ExportButtonMode.Convert;
+
+    /// <summary>Export frames needs at least one video.</summary>
+    private bool CanUseFramesMode => IsIdle && State.Sources.Count > 0;
+
+    [RelayCommand(CanExecute = nameof(CanUseFramesMode))]
+    private void UseFramesMode() => Mode = ExportButtonMode.Frames;
 
     partial void OnSelectedPresetChanged(Preset? value)
     {
@@ -362,6 +388,11 @@ public sealed partial class ExportViewModel : ViewModelBase, IExportBar, IDispos
             CommandPreview = _conversion.CommandPreview(tools);
             return;
         }
+        if (IsFramesMode)
+        {
+            CommandPreview = _frames.CommandPreview(tools);
+            return;
+        }
         try
         {
             var plan = await PlanAsync(OutputPath ?? DefaultOutputPath() ?? "out.mp4", Path.Combine(AppPaths.TempDirectory, "preview"),
@@ -433,6 +464,11 @@ public sealed partial class ExportViewModel : ViewModelBase, IExportBar, IDispos
         if (IsConvertMode)
         {
             await _conversion.RunAsync(tools);
+            return;
+        }
+        if (IsFramesMode)
+        {
+            await _frames.RunAsync(tools);
             return;
         }
         var output = OutputPath ?? DefaultOutputPath();

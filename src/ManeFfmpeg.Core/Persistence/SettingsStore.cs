@@ -3,12 +3,16 @@ using System.Text.Json.Serialization;
 
 namespace ManeFfmpeg.Core.Persistence;
 
-/// <summary>What the export button does: export the video, save the timeline's audio, or convert the Audio tab's files.</summary>
+/// <summary>
+/// What the export button does: export the video, save the timeline's audio, convert the Audio tab's files, or save the
+/// marked frames as pictures.
+/// </summary>
 public enum ExportButtonMode
 {
     Video,
     Audio,
     Convert,
+    Frames,
 }
 
 public enum ThemeChoice
@@ -59,6 +63,19 @@ public sealed record AppSettings
     public AppSettings WithExportButton(ExportButtonMode mode) => this with { ExportMode = mode, ExtractAudioMode = false };
     /// <summary>What Convert audio was last set to; the next conversion starts from it.</summary>
     public AudioConversionChoice? LastAudioConversion { get; set; }
+    /// <summary>What Export frames was last set to; the next save starts from it.</summary>
+    public FrameExportChoice? LastFrameExport { get; set; }
+}
+
+/// <summary>The Export frames dialog's choices, by format id, quality label and size id.</summary>
+public sealed record FrameExportChoice
+{
+    public string? FormatId { get; set; }
+    public string? Quality { get; set; }
+    public string? SizeId { get; set; }
+    /// <summary>Pictures are cropped like the exported video (when the project has a crop).</summary>
+    public bool Crop { get; set; } = true;
+    public string? OutputFolder { get; set; }
 }
 
 /// <summary>The Convert audio dialog's choices, by format id and quality label (null rate or channels: as the source).</summary>

@@ -25,6 +25,8 @@ public interface IMainWindowView
     Task<int> AskAsync(string title, string message, params string[] buttons);
     /// <summary>Shows the Convert audio dialog; the options confirmed, or null when cancelled.</summary>
     Task<AudioConversionOptions?> AskAudioConversionAsync(ConvertAudioViewModel dialog);
+    /// <summary>Shows the Export frames dialog; the options confirmed, or null when cancelled.</summary>
+    Task<FrameExportOptions?> AskFrameExportAsync(SaveFramesViewModel dialog);
     ProjectLayout CaptureLayout();
     /// <summary>Shows the presets window, open on the tab of <paramref name="kind"/>.</summary>
     void ShowPresets(PresetKind kind);
@@ -174,6 +176,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable, IA
         UndoCommand.NotifyCanExecuteChanged();
         RedoCommand.NotifyCanExecuteChanged();
         OnSelectionChanged();
+        OnFrameMarksChanged();
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -245,6 +248,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable, IA
             item.Error = _catalog.Error(sourceId);
         }
         Timeline.Invalidate();
+        OnFrameMarksChanged();
     }
 
     private void OnAudioStreamChosen(SourceItemViewModel item, int index)

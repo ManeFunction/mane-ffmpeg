@@ -19,9 +19,10 @@ public static class ProjectFile
     public const string FormatName = "mane-ffmpeg-project";
     /// <summary>
     /// Version 2 adds audio files and replaced clip audio, version 3 the output crop, version 4 clip and track volumes and
-    /// the A2 track. A project is written with the lowest version that holds it, so one without audio files or a crop is still 1.
+    /// the A2 track, version 5 frame marks. A project is written with the lowest version that holds it, so one without audio
+    /// files or a crop is still 1.
     /// </summary>
-    public const int CurrentVersion = 4;
+    public const int CurrentVersion = 5;
 
     public static async Task SaveAsync(Project project, string path, CancellationToken ct = default)
     {
@@ -55,7 +56,7 @@ public static class ProjectFile
         {
             Format = FormatName,
             // An older app would silently drop replaced audio or the crop, so it is told this file is newer.
-            Version = mixes ? 4 : crop is not null ? 3 : hasAudioFiles ? 2 : 1,
+            Version = project.State.FrameMarks.Count > 0 ? 5 : mixes ? 4 : crop is not null ? 3 : hasAudioFiles ? 2 : 1,
             Sources = [.. project.State.Sources.Select(Source)],
             AudioFiles = hasAudioFiles ? [.. project.State.AudioFiles.Select(Source)] : null,
             Clips = [.. project.State.Timeline.Clips.Select(c => new ClipDto
@@ -79,6 +80,8 @@ public static class ProjectFile
                 Out = c.Out,
                 Volume = Gain.IsUnity(c.Volume) ? null : c.Volume,
             })],
+            FrameMarks = project.State.FrameMarks.Count == 0 ? null
+                : [.. project.State.FrameMarks.Select(m => new FrameMarkDto { Source = m.SourceId, Time = m.Time })],
             A1Volume = Gain.IsUnity(project.State.A1Volume) ? null : project.State.A1Volume,
             A2Volume = Gain.IsUnity(project.State.A2Volume) ? null : project.State.A2Volume,
             Crop = crop is null ? null : new CropDto { X = crop.X, Y = crop.Y, Width = crop.Width, Height = crop.Height },
@@ -143,12 +146,15 @@ public static class ProjectFile
         var track = (dto.AudioTrack ?? []).OfType<TrackClipDto>()
             .Where(c => c is { Id.Length: > 0, File.Length: > 0 } && c.Out > c.In)
             .Select(c => new TrackClip { Id = c.Id, FileId = c.File, Start = c.Start, In = c.In, Out = c.Out, Volume = Gain.Clamp(c.Volume ?? 1) });
+        var marks = FrameMarkEditor.Normalize((dto.FrameMarks ?? []).OfType<FrameMarkDto>()
+            .Where(m => m is { Source.Length: > 0 } && m.Time >= TimeSpan.Zero)
+            .Select(m => new FrameMark(m.Source, m.Time)));
 
         return new Project
         {
             // Clips of a video that isn't listed are dropped; a replacement whose audio file is gone leaves the clip
             // with its own audio.
-            State = ProjectEditor.DropOrphans(new ProjectState(sources, new Timeline(clips), audioFiles) { AudioTrack = [.. track], A1Volume = dto.A1Volume ?? 1, A2Volume = dto.A2Volume ?? 1 })
+            State = ProjectEditor.DropOrphans(new ProjectState(sources, new Timeline(clips), audioFiles) { AudioTrack = [.. track], FrameMarks = marks, A1Volume = dto.A1Volume ?? 1, A2Volume = dto.A2Volume ?? 1 })
                 .WithCrop(dto.Crop is { } c ? new CropRect(c.X, c.Y, c.Width, c.Height) : null),
             Export = dto.Export ?? new ExportSettings(),
             Layout = dto.Layout ?? new ProjectLayout(),
@@ -177,6 +183,7 @@ public static class ProjectFile
         public List<SourceDto?>? AudioFiles { get; set; }
         public List<ClipDto?>? Clips { get; set; } = [];
         public List<TrackClipDto?>? AudioTrack { get; set; }
+        public List<FrameMarkDto?>? FrameMarks { get; set; }
 
         /// <summary>The whole tracks' gains; left out at 1.</summary>
         public double? A1Volume { get; set; }
@@ -218,6 +225,13 @@ public static class ProjectFile
         public TimeSpan In { get; set; }
         public TimeSpan Out { get; set; }
         public double? Volume { get; set; }
+    }
+
+    /// <summary>A frame marked for Export frames: a video and its frame's start time.</summary>
+    internal sealed class FrameMarkDto
+    {
+        public string Source { get; set; } = "";
+        public TimeSpan Time { get; set; }
     }
 
     /// <summary>The kept part of the output frame, as fractions of its width and height.</summary>

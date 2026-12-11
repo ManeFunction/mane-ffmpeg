@@ -162,6 +162,9 @@ public sealed record ProjectState(ImmutableList<SourceMedia> Sources, Timeline T
     /// <summary>The A2 track: audio clips mixed over the timeline, ordered by start and never overlapping.</summary>
     public ImmutableList<TrackClip> AudioTrack { get; init; } = [];
 
+    /// <summary>Frames marked for Export frames, ordered by video and time, each frame once.</summary>
+    public ImmutableList<FrameMark> FrameMarks { get; init; } = [];
+
     /// <summary>Gain of the whole A1 track, on top of each clip's own (1 = unchanged), between 0 and <see cref="Gain.Max"/>.</summary>
     public double A1Volume { get; init => field = Gain.Clamp(value); } = 1;
 
@@ -241,7 +244,8 @@ public sealed record ProjectState(ImmutableList<SourceMedia> Sources, Timeline T
     public bool Equals(ProjectState? other) =>
         other is not null && Sources.SequenceEqual(other.Sources) && AudioFiles.SequenceEqual(other.AudioFiles)
         && Timeline.Equals(other.Timeline) && Equals(Crop, other.Crop)
-        && AudioTrack.SequenceEqual(other.AudioTrack) && A1Volume.Equals(other.A1Volume) && A2Volume.Equals(other.A2Volume);
+        && AudioTrack.SequenceEqual(other.AudioTrack) && A1Volume.Equals(other.A1Volume) && A2Volume.Equals(other.A2Volume)
+        && FrameMarks.SequenceEqual(other.FrameMarks);
 
     public override int GetHashCode() => HashCode.Combine(Sources.Count, AudioFiles.Count, Timeline.Clips.Count);
 }

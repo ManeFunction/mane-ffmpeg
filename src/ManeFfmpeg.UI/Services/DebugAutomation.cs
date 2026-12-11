@@ -152,8 +152,10 @@ internal static partial class DebugAutomation
                         vm.RedoCommand.Execute(null);
                         break;
                     case "export-mode":
-                        // export-mode <video|audio|convert>: what the export button does
-                        if (arg == "convert")
+                        // export-mode <video|audio|convert|frames>: what the export button does
+                        if (arg == "frames")
+                            vm.Export.UseFramesModeCommand.Execute(null);
+                        else if (arg == "convert")
                             vm.Export.UseConvertModeCommand.Execute(null);
                         else if (arg == "audio")
                             vm.Export.UseAudioModeCommand.Execute(null);
@@ -163,6 +165,15 @@ internal static partial class DebugAutomation
                     case "convert":
                         // convert <format id> [dialog snapshot] [snapshot while running]: Convert audio, confirming its dialog
                         await ConvertAudioAsync(window, arg.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+                        break;
+                    case "frame-mark":
+                        // frame-mark: marks (or unmarks) the frame at the playhead, as M does in Export frames
+                        vm.ToggleFrameMarkCommand.Execute(null);
+                        Console.WriteLine($"[frame-mark] {vm.StatusMessage} marks: {string.Join(", ", vm.State.FrameMarks.Select(m => m.Time))}");
+                        break;
+                    case "save-frames":
+                        // save-frames <format id> <folder> [dialog snapshot]: Export frames, confirming its dialog
+                        await SaveFramesAsync(window, arg.Split(' ', StringSplitOptions.RemoveEmptyEntries));
                         break;
                     case "preset":
                         vm.Export.SelectedPreset = vm.Export.Presets.First(p => p.Name == arg);

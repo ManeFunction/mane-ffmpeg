@@ -90,6 +90,7 @@ public sealed partial class TimelineViewModel : ViewModelBase, ITimelineGestureH
     {
         Invalidate();
         owner.Preview?.OnPlayheadMoved();
+        owner.OnFrameMarksChanged();
     }
 
     public MediaInfo? Info(string sourceId) => owner.Catalog.Info(sourceId);
@@ -138,6 +139,15 @@ public sealed partial class TimelineViewModel : ViewModelBase, ITimelineGestureH
 
     /// <summary>The project hasn't changed since the clipping check (otherwise its marks are drawn faded).</summary>
     public bool ClipMarksCurrent => owner.ClipMarksCurrent;
+
+    /// <summary>The export button saves frames: the frame marks are drawn (orange).</summary>
+    public bool ShowFrameMarks => owner.IsFramesMode;
+
+    /// <summary>The marked frames the timeline plays, where it plays them.</summary>
+    public IReadOnlyList<PlacedFrameMark> FrameMarks => owner.PlacedFrameMarks;
+
+    /// <summary>The frame the preview shows at the playhead; null while its video isn't analyzed.</summary>
+    public FrameMark? FrameAtPlayhead => owner.FrameAtPlayhead;
 
     public void Seek(TimeSpan time, bool scrubbing) => owner.Preview.SeekTo(Clamp(time), scrubbing);
 

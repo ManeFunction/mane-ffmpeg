@@ -43,6 +43,14 @@ public sealed class TimelineControl : Control
     private static readonly IBrush StaleClipMarkBrush = new SolidColorBrush(Color.FromArgb(50, 255, 40, 40));
     private static readonly IBrush StaleClipMarkRulerBrush = new SolidColorBrush(Color.FromArgb(110, 255, 48, 48));
     private static readonly IPen PlayheadPen = new Pen(new SolidColorBrush(Color.Parse("#FF5252")), 1.5);
+    // Frame marks (Export frames), in the export button's orange.
+    private static readonly Color FrameMarkColor = Color.Parse("#F28C28");
+    private static readonly IBrush FrameMarkBrush = new SolidColorBrush(FrameMarkColor);
+    private static readonly IPen FrameMarkPen = new Pen(FrameMarkBrush, 2);
+    private static readonly IPen FrameMarkLinePen = new Pen(new SolidColorBrush(FrameMarkColor, 0.8), 1);
+    private static readonly IPen FrameMarkOutlinePen = new Pen(new SolidColorBrush(Color.FromArgb(160, 0, 0, 0)), 1);
+    /// <summary>How close to a frame mark's pin a click on the ruler lands on the mark.</summary>
+    private const double FrameMarkGrab = 6;
     private static readonly IPen DropPen = new Pen(new SolidColorBrush(Color.Parse("#FFD54F")), 3);
     private static readonly IPen WavePen = new Pen(WaveBrush, 1);
     private static readonly IPen KeyframePen = new Pen(new SolidColorBrush(Color.FromArgb(200, 255, 255, 255)), 1);
@@ -177,6 +185,7 @@ public sealed class TimelineControl : Control
                 context.FillRectangle(SilenceBrush, new Rect(Math.Max(end, Header), TrackTop, size.Width - Math.Max(end, Header), TrackHeight));
 
             DrawClipMarks(context, vm, size.Width);
+            DrawFrameMarks(context, vm, size.Width);
 
             if (vm.Gestures is { IsReordering: true, InsertIndex: >= 0 } gestures)
             {
@@ -237,6 +246,52 @@ public sealed class TimelineControl : Control
             context.FillRectangle(band, new Rect(x0, RulerHeight - 5, x1 - x0, 5));
             context.FillRectangle(wash, new Rect(x0, AudioTop, x1 - x0, TrackTop + TrackHeight - AudioTop));
         }
+    }
+
+    /// <summary>
+    /// Frames marked for Export frames (only in that mode): an orange pin at the foot of the ruler and a line down through
+    /// V1 and A1; the mark of the frame under the playhead is drawn bolder.
+    /// </summary>
+    private static void DrawFrameMarks(DrawingContext context, TimelineViewModel vm, double width)
+    {
+        if (!vm.ShowFrameMarks)
+            return;
+        var current = vm.FrameAtPlayhead;
+        foreach (var placed in vm.FrameMarks)
+        {
+            var x = Math.Round(X(vm, placed.Position)) + 0.5;
+            if (x < Header - FrameMarkGrab || x > width + FrameMarkGrab)
+                continue;
+            var atPlayhead = placed.Mark == current;
+            context.DrawLine(atPlayhead ? FrameMarkPen : FrameMarkLinePen, new Point(x, RulerHeight - 2), new Point(x, AudioTop + AudioHeight));
+            var pin = new StreamGeometry();
+            using (var g = pin.Open())
+            {
+                g.BeginFigure(new Point(x - 4.5, RulerHeight - 13), true);
+                g.LineTo(new Point(x + 4.5, RulerHeight - 13));
+                g.LineTo(new Point(x + 4.5, RulerHeight - 6));
+                g.LineTo(new Point(x, RulerHeight - 1.5));
+                g.LineTo(new Point(x - 4.5, RulerHeight - 6));
+                g.EndFigure(true);
+            }
+            context.DrawGeometry(FrameMarkBrush, FrameMarkOutlinePen, pin);
+        }
+    }
+
+    /// <summary>Where the frame mark whose pin is under <paramref name="x"/> plays; null when none is (or marks aren't shown).</summary>
+    private static TimeSpan? FrameMarkAt(TimelineViewModel vm, double x)
+    {
+        if (!vm.ShowFrameMarks)
+            return null;
+        TimeSpan? nearest = null;
+        var nearestDistance = FrameMarkGrab;
+        foreach (var mark in vm.FrameMarks)
+        {
+            var distance = Math.Abs(X(vm, mark.Position) - x);
+            if (distance <= nearestDistance)
+                (nearest, nearestDistance) = (mark.Position, distance);
+        }
+        return nearest;
     }
 
     private void DrawRuler(DrawingContext context, TimelineViewModel vm, Size size)
@@ -544,6 +599,9 @@ public sealed class TimelineControl : Control
             vm.FitClip(clipId);
             return;
         }
+        // A click on a frame mark's pin puts the playhead exactly on the marked frame (so M unmarks it).
+        if (hit.Zone == TimelineZone.Ruler && FrameMarkAt(vm, p.X) is { } mark)
+            hit = hit with { Time = mark };
         e.Pointer.Capture(this);
         vm.Gestures.Press(hit, (e.KeyModifiers & EditMenu.CommandModifier) != 0, (e.KeyModifiers & KeyModifiers.Shift) != 0);
     }

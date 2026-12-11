@@ -90,6 +90,10 @@
             <SolidColorBrush x:Key="ConvertAudioBrush" Color="#8B5CF6" />
             <SolidColorBrush x:Key="ConvertAudioPointerOverBrush" Color="#9B72F8" />
             <SolidColorBrush x:Key="ConvertAudioPressedBrush" Color="#7444E0" />
+            <!-- The export button while it saves marked frames, the Export frames dialog and the marks on the timeline: orange. -->
+            <SolidColorBrush x:Key="SaveFramesBrush" Color="#E07A1F" />
+            <SolidColorBrush x:Key="SaveFramesPointerOverBrush" Color="#EA8B33" />
+            <SolidColorBrush x:Key="SaveFramesPressedBrush" Color="#C26818" />
         </ResourceDictionary>
     </Application.Resources>
 
@@ -261,7 +265,7 @@
         <Style Selector="Button.export-mode">
             <Setter Property="CornerRadius" Value="0,4,4,0" />
         </Style>
-        <Style Selector="Button.export-main:not(.video) TextBlock.video-label, Button.export-main:not(.audio) TextBlock.audio-label, Button.export-main:not(.convert) TextBlock.convert-label">
+        <Style Selector="Button.export-main:not(.video) TextBlock.video-label, Button.export-main:not(.audio) TextBlock.audio-label, Button.export-main:not(.convert) TextBlock.convert-label, Button.export-main:not(.frames) TextBlock.frames-label">
             <Setter Property="Opacity" Value="0" />
         </Style>
         <Style Selector="Button.accent.audio:not(:disabled) /template/ ContentPresenter#PART_ContentPresenter">
@@ -296,6 +300,29 @@
         </Style>
         <Style Selector="ProgressBar.convert">
             <Setter Property="Foreground" Value="{StaticResource ConvertAudioBrush}" />
+        </Style>
+        <Style Selector="Button.accent.frames:not(:disabled) /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource SaveFramesBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource SaveFramesBrush}" />
+            <Setter Property="Foreground" Value="White" />
+        </Style>
+        <Style Selector="Button.accent.frames:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource SaveFramesPointerOverBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource SaveFramesPointerOverBrush}" />
+            <Setter Property="Foreground" Value="White" />
+        </Style>
+        <Style Selector="Button.accent.frames:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource SaveFramesPressedBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource SaveFramesPressedBrush}" />
+            <Setter Property="Foreground" Value="White" />
+        </Style>
+        <Style Selector="ProgressBar.frames">
+            <Setter Property="Foreground" Value="{StaticResource SaveFramesBrush}" />
+        </Style>
+        <!-- The timeline bar's Mark frame button: an orange outline on the gray tool button, so it reads as Export frames'. -->
+        <Style Selector="Button.tool.frames:not(:disabled) /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="BorderBrush" Value="{StaticResource SaveFramesBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
         </Style>
         <!-- A link in a message box: no box behind it on hover or press either. -->
         <Style Selector="Button.link:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.link:pressed /template/ ContentPresenter#PART_ContentPresenter">

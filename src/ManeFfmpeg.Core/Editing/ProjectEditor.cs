@@ -60,7 +60,8 @@ public static class ProjectEditor
             ? TimelineEditor.RemoveAudioFile(state.Timeline, id)
             : TimelineEditor.RemoveSource(state.Timeline, id);
         var track = kind == FileKind.Audio ? TrackEditor.RemoveFile(state.AudioTrack, id) : state.AudioTrack;
-        return state.WithFiles(kind, state.Files(kind).RemoveAll(f => f.Id == id)) with { Timeline = timeline, AudioTrack = track };
+        var marks = kind == FileKind.Video ? state.FrameMarks.RemoveAll(m => m.SourceId == id) : state.FrameMarks;
+        return state.WithFiles(kind, state.Files(kind).RemoveAll(f => f.Id == id)) with { Timeline = timeline, AudioTrack = track, FrameMarks = marks };
     }
 
     // ---- Edits of the selection: each goes to the track the selection is on -----------------------
@@ -145,7 +146,8 @@ public static class ProjectEditor
             .Select(c => c.ReplacedAudio is { } r && !audio.Contains(r.FileId) ? c with { ReplacedAudio = null } : c)
             .ToImmutableList();
         var track = TrackEditor.Normalize(state.AudioTrack.Where(c => audio.Contains(c.FileId)));
-        return state with { Timeline = state.Timeline with { Clips = clips }, AudioTrack = track };
+        var marks = FrameMarkEditor.Normalize(state.FrameMarks.Where(m => videos.Contains(m.SourceId)));
+        return state with { Timeline = state.Timeline with { Clips = clips }, AudioTrack = track, FrameMarks = marks };
     }
 
     /// <summary>
