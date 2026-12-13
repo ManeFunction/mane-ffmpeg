@@ -64,8 +64,7 @@ public sealed partial class WindowsPlatform : IPlatform
                 Path.Combine(Path.GetPathRoot(programFiles) ?? @"C:\", "ffmpeg", "bin"),
                 AppContext.BaseDirectory,
             ])
-            .Concat(WingetInstaller.FfmpegBinDirectories(Path.Combine(LocalAppData, "Microsoft", "WinGet", "Packages")))
-            .Concat(WingetInstaller.FfmpegBinDirectories(Path.Combine(programFiles, "WinGet", "Packages")));
+            .Concat(WingetInstaller.PackagesRoots().SelectMany(WingetInstaller.FfmpegBinDirectories));
         foreach (var dir in dirs)
             if (dir.Length > 0 && seen.Add(dir))
                 yield return dir;
@@ -147,6 +146,8 @@ public sealed partial class WindowsPlatform : IPlatform
     // Setup
 
     public IToolInstaller ToolInstaller { get; } = new WingetInstaller();
+
+    public string? ImageFormatsHint => null;
 
     // Quick Actions are a Finder feature.
     public IQuickActions? QuickActions => null;

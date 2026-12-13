@@ -67,7 +67,7 @@ Built with C#, .NET 10 and Avalonia 12.
     that starts the app; it always runs the preset as it is now, follows renames (keeping its place) and is removed
     with the preset.
 - **Export frames**
-  - The export button's orange mode (in the ▾ next to it; needs a video). Move the playhead to a frame and press M (or
+  - The export button's orange mode (in the ▾ next to it). Move the playhead to a frame and press M (or
     *Mark frame*) to mark it; the marks show as orange pins on the ruler. M on a marked frame unmarks it, a click on a
     pin goes to its frame, and *Clear marks* removes them all. Marks are undoable and saved with the project, and they
     belong to the video's frame, so they move with their clip when it is moved, trimmed or split.
@@ -75,6 +75,9 @@ Built with C#, .NET 10 and Avalonia 12.
     write are greyed out), its quality, the size (original, half, quarter, or at most a width), whether to crop like the
     exported video, and the folder. Each marked frame is saved exactly as the preview shows it, named after its video and
     its time in it (`holiday_00-01-23.456.png`); existing files are never replaced.
+  - WebP and JPEG XL need an ffmpeg built with libwebp and libjxl. Homebrew's standard ffmpeg has neither; Gyan's full
+    build (Windows) and most Linux distributions' packages have both. See [Requirements](#requirements) for the
+    *Install…* / *Upgrade…* buttons.
 - **Export**
   - The progress bar, ETA, speed and Cancel button all stay inside the window.
   - A system notification appears when an export finishes or fails.
@@ -115,6 +118,13 @@ The app finds ffmpeg in your PATH and the usual install folders: `/opt/homebrew/
 When ffmpeg (or, on macOS, libmpv) is missing, the app offers to install it at startup, or later from **Settings → Install Missing Components…**:
 - On macOS it uses Homebrew. If Homebrew itself is missing, its official installer opens in Terminal first, because it asks for your password. `brew install` then runs inside the dialog with its output shown. On macOS versions Homebrew no longer supports, it builds from source, which can take an hour or more.
 - On Windows it uses winget, which comes with Windows as *App Installer*. If winget is missing, the Microsoft Store opens on App Installer's page first. `winget install Gyan.FFmpeg` then runs inside the dialog.
+
+For WebP and JPEG XL pictures in *Export frames*, ffmpeg needs libwebp and libjxl. When yours lacks them, the Export frames dialog shows *Install…* and **Settings** shows *Upgrade…*:
+- On macOS, Homebrew's standard ffmpeg has neither. The first-run dialog offers both builds, with the standard one chosen by default.
+  - On Apple Silicon the app installs Homebrew's ready-made `ffmpeg-full`. It installs next to the standard ffmpeg without replacing it, so mpv isn't affected, and the app sets its path in Settings. The download is much bigger: it brings some 45 libraries the app doesn't need.
+  - On Intel Macs Homebrew has no ready-made `ffmpeg-full`, so it builds it and its libraries from source. That can take several hours, so choose it only if you need these formats. It still installs next to the standard ffmpeg.
+- On Windows, Gyan's full build already has both; the app installs it and uses it even when another ffmpeg is found first.
+- On Linux, install your distribution's ffmpeg package (Debian, Ubuntu and Arch's have both).
 
 Without libmpv, editing and exporting still work. The preview pane then shows an install hint.
 

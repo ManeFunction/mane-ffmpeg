@@ -73,7 +73,7 @@ internal sealed class FrameSaveController(MainWindowViewModel owner, IExportBar 
             return;
         var encoders = await FfmpegEncoders.OfTypeAsync(tools, 'V');
         var dialog = new SaveFramesViewModel(items.Count, encoders, _app.Settings, owner.State.Crop is not null,
-            Path.GetDirectoryName(items[0].Path));
+            Path.GetDirectoryName(items[0].Path), SetupViewModel.CanInstallImageFormats, Platform.Current.ImageFormatsHint);
         if (await view.AskFrameExportAsync(dialog) is not { } options)
             return;
 

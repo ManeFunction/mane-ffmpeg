@@ -174,12 +174,14 @@ internal static partial class DebugAutomation
     /// <summary>
     /// setup-snapshot none|<fake manager> <png>: this platform's install dialog offering everything. With
     /// a fake brew (macOS) or winget (Windows) script it clicks Install and also snapshots while the
-    /// manager runs (<png>.running.png). "nobrew" still means none.
+    /// manager runs (<png>.running.png). "nobrew" still means none. A third word picks the ffmpeg with WebP and JPEG
+    /// XL: "full" in the usual dialog, "formats" for the upgrade one (Export frames' and Settings' Install button).
     /// </summary>
     private static async Task SetupSnapshotAsync(MainWindow window, string arg)
     {
-        var parts = arg.Split(' ', 2);
+        var parts = arg.Split(' ', 3);
         var brew = parts[0] is "none" or "nobrew" ? null : parts[0];
+        var build = parts.Length > 2 ? parts[2] : null;
         IToolInstaller? installer = Platform.Current.Kind switch
         {
             PlatformKind.MacOS => new Core.Platforms.Mac.HomebrewInstaller(() => brew, _ => Task.CompletedTask),
@@ -191,7 +193,11 @@ internal static partial class DebugAutomation
             Console.WriteLine("[setup] this platform has no install dialog");
             return;
         }
-        var setup = new SetupViewModel(SetupViewModel.AllComponents(installer), installer);
+        var setup = build == "formats"
+            ? SetupViewModel.ForImageFormats(installer)
+            : new SetupViewModel(SetupViewModel.AllComponents(installer), installer);
+        if (build == "full")
+            setup.FfmpegBuilds[^1].IsSelected = true;
         var dialog = new SetupWindow(setup);
         dialog.Show(window);
         await Task.Delay(800);

@@ -184,4 +184,8 @@ public sealed partial class LinuxPlatform : UnixPlatform
     // Setup: distro package managers need root and differ too much; the hints say what to install.
 
     public override IToolInstaller? ToolInstaller => null;
+
+    public override string? ImageFormatsHint =>
+        "The ffmpeg package of Debian, Ubuntu, Arch and most other distributions writes both: install or update it with " +
+        "your package manager (for example sudo apt install ffmpeg), and leave ffmpeg's path in Settings empty to use it.";
 }

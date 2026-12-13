@@ -45,6 +45,7 @@ public abstract partial class UnixPlatform : IPlatform
     public abstract string UpdateAssetExtension { get; }
     public abstract string UpdateStagedName { get; }
     public abstract IToolInstaller? ToolInstaller { get; }
+    public abstract string? ImageFormatsHint { get; }
 
     public abstract IEnumerable<string> LibMpvCandidates(string? explicitPath);
     public abstract Task NotifyAsync(string title, string body);

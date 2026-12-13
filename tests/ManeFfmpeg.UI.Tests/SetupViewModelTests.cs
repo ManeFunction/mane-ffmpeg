@@ -30,8 +30,8 @@ public class SetupViewModelTests
         return path;
     }
 
-    private SetupViewModel Create(Func<string?> findBrew, Func<string, Task>? openInTerminal = null) =>
-        new(Ffmpeg(), new HomebrewInstaller(findBrew, openInTerminal ?? (_ => Task.CompletedTask)), _dir);
+    private SetupViewModel Create(Func<string?> findBrew, Func<string, Task>? openInTerminal = null, bool appleSilicon = false) =>
+        new(Ffmpeg(), new HomebrewInstaller(findBrew, openInTerminal ?? (_ => Task.CompletedTask), appleSilicon), _dir);
 
     [UnixFact]
     public void Without_Homebrew_it_offers_to_install_Homebrew_first()
@@ -117,6 +117,57 @@ public class SetupViewModelTests
         await running;
         Assert.Equal(SetupStep.Failed, vm.Step);
         Assert.Equal("Installation stopped.", vm.Status);
+    }
+
+    [UnixFact]
+    public void On_Intel_Macs_ffmpeg_full_is_a_slower_choice()
+    {
+        var vm = Create(() => "/usr/local/bin/brew");
+        Assert.True(vm.ShowBuilds);
+        Assert.Equal(["Standard", "With WebP and JPEG XL"], vm.FfmpegBuilds.Select(b => b.Name));
+        Assert.True(vm.FfmpegBuilds[0].IsSelected);
+        Assert.Equal("brew install ffmpeg", vm.InstallCommand);
+        Assert.Contains("from source", vm.FfmpegBuilds[1].Description);
+
+        vm.FfmpegBuilds[1].IsSelected = true;
+        Assert.False(vm.FfmpegBuilds[0].IsSelected);
+        Assert.Equal(Homebrew.CompleteFfmpeg, vm.Components[0].Package);
+        Assert.Equal("brew install ffmpeg-full", vm.InstallCommand);
+    }
+
+    [UnixFact]
+    public void On_Apple_Silicon_the_other_build_is_ffmpeg_full_and_the_standard_one_stays_the_default()
+    {
+        var vm = Create(() => "/opt/homebrew/bin/brew", appleSilicon: true);
+        Assert.True(vm.FfmpegBuilds[0].IsSelected);
+        Assert.Equal("brew install ffmpeg", vm.InstallCommand);
+        Assert.Contains("next to the standard ffmpeg", vm.FfmpegBuilds[1].Description);
+
+        vm.FfmpegBuilds[1].IsSelected = true;
+        Assert.Equal("brew install ffmpeg-full", vm.InstallCommand);
+    }
+
+    [UnixFact]
+    public void The_upgrade_offers_only_the_build_with_WebP_and_JPEG_XL()
+    {
+        var vm = SetupViewModel.ForImageFormats(new HomebrewInstaller(() => "/opt/homebrew/bin/brew", _ => Task.CompletedTask, appleSilicon: false), _dir);
+        Assert.False(vm.ShowBuilds);
+        Assert.False(vm.ShowComponents);
+        Assert.Equal("Install ffmpeg with WebP and JPEG XL", vm.Title);
+        Assert.Contains("several hours", vm.BuildNote);
+        Assert.Equal(Homebrew.CompleteFfmpeg, Assert.Single(vm.Components).Package);
+    }
+
+    [UnixFact]
+    public async Task Building_ffmpeg_says_how_long_it_takes()
+    {
+        var brew = FakeBrew("trap 'exit 130' INT\nsleep 30 & wait");
+        var vm = SetupViewModel.ForImageFormats(new HomebrewInstaller(() => brew, _ => Task.CompletedTask, appleSilicon: false), _dir);
+        var running = vm.ContinueCommand.ExecuteAsync(null);
+        await Until(() => vm.IsInstalling);
+        Assert.Contains("several hours", vm.Status);
+        vm.DismissCommand.Execute(null);
+        await running;
     }
 
     [UnixFact]

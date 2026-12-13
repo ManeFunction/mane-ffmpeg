@@ -29,6 +29,13 @@ public sealed partial class WingetInstaller(Func<string?>? findWinget = null, Ac
     /// <summary>The winget package ffmpeg comes from. A portable package: winget unpacks it instead of running an installer.</summary>
     internal const string FfmpegPackage = "Gyan.FFmpeg";
 
+    /// <summary>Where winget unpacks portable packages: for the user, and for everyone when installed as administrator.</summary>
+    internal static IEnumerable<string> PackagesRoots() =>
+    [
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WinGet", "Packages"),
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "WinGet", "Packages"),
+    ];
+
     /// <summary>
     /// The bin folders of <see cref="FfmpegPackage"/> under a winget Packages folder, newest version first: winget unpacks
     /// it to Packages\Gyan.FFmpeg_&lt;source&gt;\ffmpeg-&lt;version&gt;-full_build\bin. Versions compare as numbers, so 10.0
@@ -105,6 +112,17 @@ public sealed partial class WingetInstaller(Func<string?>? findWinget = null, Ac
         "winget still isn't available. Install App Installer from the Microsoft Store, or install ffmpeg yourself and set its path in Settings.";
 
     public string? PackageFor(string component) => component == "ffmpeg" ? FfmpegPackage : null;
+
+    /// <summary>Gyan's full build has every encoder the app uses, libwebp and libjxl included, so there's nothing to choose.</summary>
+    public IReadOnlyList<FfmpegBuild> FfmpegBuilds { get; } =
+    [
+        new("Full build", FfmpegPackage,
+            "Gyan's full ffmpeg build: everything the app uses, WebP and JPEG XL pictures included. Downloads in a minute or two.",
+            WritesAllImageFormats: true),
+    ];
+
+    public IEnumerable<string> InstalledFfmpegCandidates(string manager) =>
+        PackagesRoots().SelectMany(FfmpegBinDirectories).Select(bin => Path.Combine(bin, "ffmpeg.exe"));
 
     public string InstallCommand(IEnumerable<string> packages) => string.Join("; ", packages.Select(p => $"winget install -e --id {p}"));
 

@@ -7,8 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 ### Added
-- **Export frames**: a fourth, orange mode of the export button that saves frames of the video as pictures. It needs a
-  video. In this mode, M (or *Mark frame* on the timeline's toolbar) marks the frame at the playhead with an orange pin
+- **Export frames**: a fourth, orange mode of the export button that saves frames of the video as pictures. In this
+  mode, M (or *Mark frame* on the timeline's toolbar) marks the frame at the playhead with an orange pin
   on the ruler; M on a marked frame unmarks it, a click on a pin goes to its frame, and *Clear marks* removes them all.
   Marks are undoable and saved with the project (project format 5), and they stay on their frame when its clip is moved,
   trimmed or split. The export button then opens a dialog for the picture format (PNG, JPEG, WebP, AVIF, JPEG XL, TIFF
@@ -16,6 +16,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   2560, 1920, 1280 or 640 px wide), cropping like the exported video, and the folder. Each picture is exactly the frame
   the preview showed, with square pixels, named after its video and its time in it (`holiday_00-01-23.456.png`);
   existing files are never replaced.
+- **ffmpeg with WebP and JPEG XL**: the Export frames dialog's *Install…* button (shown for a format your ffmpeg can't
+  write) and Settings' *Upgrade…* button install an ffmpeg that writes both. On macOS that's Homebrew's `ffmpeg-full`,
+  installed next to the standard ffmpeg; it's ready-made on Apple Silicon and built from source on Intel Macs, which can
+  take several hours. The first-run install dialog on macOS offers it next to the standard ffmpeg, which stays the
+  default, with the difference explained. On Windows it installs Gyan's full build, which already has both, and points
+  Settings at it when another ffmpeg is found first. On Linux, Settings and the dialog say to install the
+  distribution's ffmpeg package, which has both.
 
 ## [3.0.0] - 2026-12-03
 

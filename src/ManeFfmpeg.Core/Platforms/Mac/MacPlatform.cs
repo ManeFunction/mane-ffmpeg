@@ -111,4 +111,6 @@ public sealed partial class MacPlatform : UnixPlatform
     // Setup
 
     public override IToolInstaller ToolInstaller { get; } = new HomebrewInstaller();
+
+    public override string? ImageFormatsHint => null;
 }

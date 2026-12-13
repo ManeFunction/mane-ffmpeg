@@ -22,6 +22,42 @@ public class SaveFramesViewModelTests
     }
 
     [Fact]
+    public void WebP_and_JPEG_XL_come_last()
+    {
+        var dialog = new SaveFramesViewModel(1, null, Settings(), hasCrop: false, "/videos");
+        Assert.Equal(["webp", "jxl"], dialog.Formats.TakeLast(2).Select(f => f.Format.Id));
+    }
+
+    [Fact]
+    public async Task Installing_an_ffmpeg_with_every_format_makes_the_chosen_one_available()
+    {
+        var dialog = new SaveFramesViewModel(1, new HashSet<string> { "png" }, Settings(), hasCrop: false, "/videos",
+            canInstallFormats: true);
+        dialog.SelectedFormat = dialog.Formats.First(f => f.Format.Id == "jxl");
+        dialog.SelectedQuality = dialog.Qualities[0];
+        Assert.True(dialog.ShowInstallFormats);
+        Assert.Contains("install an ffmpeg that can", dialog.FormatHint);
+
+        dialog.InstallFormatsAsync = () => Task.FromResult<IReadOnlySet<string>?>(new HashSet<string> { "png", "libwebp", "libjxl" });
+        await dialog.InstallFormatsCommand.ExecuteAsync(null);
+        Assert.Equal("jxl", dialog.SelectedFormat.Format.Id);
+        Assert.True(dialog.SelectedFormat.Available);
+        Assert.Equal(dialog.Qualities[0], dialog.SelectedQuality);
+        Assert.False(dialog.ShowInstallFormats);
+        Assert.True(dialog.SaveCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public void Without_an_installer_the_hint_says_how_to_get_the_format()
+    {
+        var dialog = new SaveFramesViewModel(1, new HashSet<string> { "png" }, Settings(), hasCrop: false, "/videos",
+            installHint: "Install your distribution's ffmpeg.");
+        dialog.SelectedFormat = dialog.Formats.First(f => f.Format.Id == "webp");
+        Assert.False(dialog.ShowInstallFormats);
+        Assert.EndsWith("Install your distribution's ffmpeg.", dialog.FormatHint);
+    }
+
+    [Fact]
     public void Choosing_a_format_selects_its_default_quality()
     {
         var dialog = new SaveFramesViewModel(1, null, Settings(), hasCrop: true, "/videos");

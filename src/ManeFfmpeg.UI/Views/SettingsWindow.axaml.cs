@@ -39,6 +39,12 @@ public partial class SettingsWindow : Window
     private async void OnInstallClicked(object? sender, RoutedEventArgs e)
     {
         await new SetupWindow().ShowModal(this);
-        ((SettingsViewModel)DataContext!).RefreshStatus();
+        ((SettingsViewModel)DataContext!).ReloadTools();
+    }
+
+    private async void OnUpgradeFfmpegClicked(object? sender, RoutedEventArgs e)
+    {
+        await new SetupWindow(SetupViewModel.ForImageFormats()).ShowModal(this);
+        ((SettingsViewModel)DataContext!).ReloadTools();
     }
 }

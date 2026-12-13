@@ -188,6 +188,12 @@ public interface IPlatform
     /// <summary>Installs missing tools (Homebrew, winget), or null where the app doesn't offer to.</summary>
     IToolInstaller? ToolInstaller { get; }
 
+    /// <summary>
+    /// How to get an ffmpeg that writes WebP and JPEG XL pictures where <see cref="ToolInstaller"/> can't install
+    /// one; null where it can.
+    /// </summary>
+    string? ImageFormatsHint { get; }
+
     // Windows
 
     /// <summary>
@@ -255,6 +261,18 @@ public interface IToolInstaller
     /// installing here (Windows builds bundle libmpv).
     /// </summary>
     string? PackageFor(string component);
+
+    /// <summary>
+    /// The ffmpeg builds offered, the usual one first (<see cref="PackageFor"/> gives its package). Some also write
+    /// WebP and JPEG XL pictures (<see cref="FfmpegBuild.WritesAllImageFormats"/>).
+    /// </summary>
+    IReadOnlyList<FfmpegBuild> FfmpegBuilds { get; }
+
+    /// <summary>
+    /// Where an ffmpeg installed by <paramref name="manager"/> may be, most likely first: the app uses it when the ffmpeg
+    /// it finds first is still another one.
+    /// </summary>
+    IEnumerable<string> InstalledFfmpegCandidates(string manager);
 
     /// <summary>The install command for <paramref name="packages"/>, for display.</summary>
     string InstallCommand(IEnumerable<string> packages);

@@ -20,6 +20,11 @@ public partial class SaveFramesWindow : Window
     {
         DataContext = vm;
         vm.RequestClose = options => Close(options);
+        vm.InstallFormatsAsync = async () =>
+        {
+            await new SetupWindow(SetupViewModel.ForImageFormats()).ShowModal(this);
+            return AppServices.Instance.Tools is { } tools ? await FfmpegEncoders.OfTypeAsync(tools, 'V') : null;
+        };
         vm.PickFolder = async () =>
         {
             var start = vm.OutputFolder is { } folder && Directory.Exists(folder)

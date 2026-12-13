@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ManeFfmpeg.UI.Services;
 using ManeFfmpeg.Core.Desktop;
+using ManeFfmpeg.Core.Ffmpeg;
 using ManeFfmpeg.Core.Mpv;
 using ManeFfmpeg.Core.Persistence;
 using ManeFfmpeg.Core.Platforms;
@@ -59,6 +60,14 @@ public sealed partial class SettingsViewModel : ViewModelBase
     [ObservableProperty]
     public partial string MpvStatus { get; private set; } = "";
 
+    /// <summary>The picture formats the found ffmpeg can't write (WebP, JPEG XL) and how to get them; null when it writes all.</summary>
+    [ObservableProperty]
+    public partial string? ImageFormatsStatus { get; private set; }
+
+    /// <summary>An ffmpeg that writes every picture format can be installed in place of the found one.</summary>
+    [ObservableProperty]
+    public partial bool CanUpgradeFfmpeg { get; private set; }
+
     [ObservableProperty]
     public partial bool IsBusy { get; private set; }
 
@@ -107,9 +116,27 @@ public sealed partial class SettingsViewModel : ViewModelBase
         FfmpegStatus = _app.Tools is { } tools
             ? $"{tools.VersionText}\n{tools.Ffmpeg}\n{tools.Ffprobe}" + (tools.KnownIssue is { } issue ? $"\nKnown issue: {issue}" : "")
             : _app.ToolsError ?? "Not found";
+        _ = RefreshImageFormatsAsync();
         MpvStatus = MpvLibrary.IsLoaded
             ? $"libmpv {MpvLibrary.ApiVersion} (client API)\n{MpvLibrary.LoadedPath}"
             : $"{MpvLibrary.LoadError}\n{MpvLibrary.InstallHint}";
+    }
+
+    private async Task RefreshImageFormatsAsync()
+    {
+        var missing = _app.Tools is { } tools ? FfmpegBuild.MissingImageFormats(await FfmpegEncoders.OfTypeAsync(tools, 'V')) : [];
+        CanUpgradeFfmpeg = missing.Count > 0 && SetupViewModel.CanInstallImageFormats;
+        ImageFormatsStatus = missing.Count == 0 ? null
+            : $"This ffmpeg can't write {string.Join(" or ", missing)} pictures in Export frames." +
+              (CanUpgradeFfmpeg ? "" : Platform.Current.ImageFormatsHint is { } hint ? $" {hint}" : "");
+    }
+
+    /// <summary>After an install: the path it may have set, and what the tools are now.</summary>
+    public void ReloadTools()
+    {
+        FfmpegPath = _app.Settings.Current.FfmpegPath ?? "";
+        FfprobePath = _app.Settings.Current.FfprobePath ?? "";
+        RefreshStatus();
     }
 
     /// <summary>Saves everything and looks for the tools again; the window closes when it's done.</summary>

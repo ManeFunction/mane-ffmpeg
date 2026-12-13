@@ -77,7 +77,7 @@ public static class FrameExport
 
     private static ImageQuality Q(string label, params string[] arguments) => new(label, arguments);
 
-    /// <summary>Every format offered, the common ones first.</summary>
+    /// <summary>Every format offered, the common ones first; WebP and JPEG XL, which many ffmpeg builds can't write, last.</summary>
     public static IReadOnlyList<ImageFormat> Formats { get; } =
     [
         new("png", "PNG", "png", "png", true, "Bit depth",
@@ -87,11 +87,6 @@ public static class FrameExport
             Q("Best", "-q:v", "1", "-qmin", "1"), Q("High", "-q:v", "2"), Q("Good", "-q:v", "4"), Q("Medium", "-q:v", "7"),
             Q("Small", "-q:v", "12"),
         ], 1),
-        new("webp", "WebP", "webp", "libwebp", false, "Quality",
-        [
-            Q("Lossless", "-lossless", "1"), Q("95", "-quality", "95"), Q("90", "-quality", "90"), Q("80", "-quality", "80"),
-            Q("70", "-quality", "70"), Q("50", "-quality", "50"),
-        ], 2),
         new("avif", "AVIF", "avif", "libsvtav1", false, "Quality",
         [
             Q("Best (CRF 10)", "-crf", "10", "-preset", "6", "-pix_fmt", "yuv420p"),
@@ -99,17 +94,22 @@ public static class FrameExport
             Q("Good (CRF 28)", "-crf", "28", "-preset", "6", "-pix_fmt", "yuv420p"),
             Q("Small (CRF 38)", "-crf", "38", "-preset", "6", "-pix_fmt", "yuv420p"),
         ], 1, EvenSize: true),
-        new("jxl", "JPEG XL", "jxl", "libjxl", false, "Quality",
-        [
-            Q("Lossless", "-distance", "0"), Q("Visually lossless", "-distance", "1"), Q("High", "-distance", "2"),
-            Q("Good", "-distance", "3"),
-        ], 1),
         new("tiff", "TIFF", "tiff", "tiff", true, "Compression",
         [
             Q("LZW", "-compression_algo", "lzw"), Q("Deflate", "-compression_algo", "deflate"),
             Q("PackBits", "-compression_algo", "packbits"), Q("None", "-compression_algo", "raw"),
         ], 0),
         new("bmp", "BMP", "bmp", "bmp", true, "Compression", [Q("None")], 0),
+        new("webp", "WebP", "webp", "libwebp", false, "Quality",
+        [
+            Q("Lossless", "-lossless", "1"), Q("95", "-quality", "95"), Q("90", "-quality", "90"), Q("80", "-quality", "80"),
+            Q("70", "-quality", "70"), Q("50", "-quality", "50"),
+        ], 2),
+        new("jxl", "JPEG XL", "jxl", "libjxl", false, "Quality",
+        [
+            Q("Lossless", "-distance", "0"), Q("Visually lossless", "-distance", "1"), Q("High", "-distance", "2"),
+            Q("Good", "-distance", "3"),
+        ], 1),
     ];
 
     /// <summary>The sizes offered: the frame as it is, a half or a quarter of it, or at most a width.</summary>

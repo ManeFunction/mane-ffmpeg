@@ -2,11 +2,15 @@ using System.Diagnostics;
 using System.Runtime.Versioning;
 using CliWrap;
 using CliWrap.Buffered;
+using ManeFfmpeg.Core.Platforms;
 using ManeFfmpeg.Core.Platforms.Mac;
 
 namespace ManeFfmpeg.Core.Tests;
 
-/// <summary>Homebrew's installer script and <c>brew install</c>, run against stand-ins for the real Homebrew.</summary>
+/// <summary>
+/// Homebrew's installer script, <c>brew install</c> and the ffmpeg builds offered, run against stand-ins for the real
+/// Homebrew.
+/// </summary>
 [UnsupportedOSPlatform("windows")]
 public class HomebrewTests
 {
@@ -114,5 +118,39 @@ public class HomebrewTests
         // Well inside the grace period: brew got SIGINT and exited on its own.
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(4), $"took {clock.Elapsed}");
         Assert.Contains("interrupted", lines);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_standard_ffmpeg_comes_first_and_ffmpeg_full_writes_WebP_and_JPEG_XL(bool appleSilicon)
+    {
+        var builds = new HomebrewInstaller(() => null, appleSilicon: appleSilicon).FfmpegBuilds;
+        Assert.Equal(["ffmpeg", "ffmpeg-full"], builds.Select(b => b.Package));
+        Assert.Equal([false, true], builds.Select(b => b.WritesAllImageFormats));
+    }
+
+    [Fact]
+    public void Keg_only_ffmpeg_full_is_looked_for_before_the_linked_ffmpeg()
+    {
+        var candidates = new HomebrewInstaller(() => null, appleSilicon: true).InstalledFfmpegCandidates("/opt/homebrew/bin/brew");
+        Assert.Equal(["/opt/homebrew/opt/ffmpeg-full/bin/ffmpeg", "/opt/homebrew/bin/ffmpeg"], candidates);
+    }
+
+    [Fact]
+    public void Intel_Macs_are_told_ffmpeg_full_builds_from_source()
+    {
+        var builds = new HomebrewInstaller(() => null, appleSilicon: false).FfmpegBuilds;
+        Assert.Contains("several hours", builds[1].Description);
+        Assert.DoesNotContain("from source", new HomebrewInstaller(() => null, appleSilicon: true).FfmpegBuilds[1].Description);
+    }
+
+    [Fact]
+    public void Missing_image_formats_are_named_and_unknown_encoders_miss_none()
+    {
+        Assert.Equal(["WebP", "JPEG XL"], FfmpegBuild.MissingImageFormats(new HashSet<string> { "png", "mjpeg" }));
+        Assert.Equal(["JPEG XL"], FfmpegBuild.MissingImageFormats(new HashSet<string> { "libwebp" }));
+        Assert.Empty(FfmpegBuild.MissingImageFormats(new HashSet<string> { "libwebp", "libjxl" }));
+        Assert.Empty(FfmpegBuild.MissingImageFormats(null));
     }
 }

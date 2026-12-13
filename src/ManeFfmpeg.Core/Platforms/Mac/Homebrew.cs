@@ -13,6 +13,12 @@ public static class Homebrew
     /// <summary>The installer behind the one-liner on brew.sh.</summary>
     public const string InstallerUrl = "https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh";
 
+    /// <summary>
+    /// homebrew-core's ffmpeg with every library, libwebp and libjxl included. Keg-only, so it sits next to the standard
+    /// ffmpeg; ready-made for Apple Silicon only, built from source on Intel Macs.
+    /// </summary>
+    public const string CompleteFfmpeg = "ffmpeg-full";
+
     private const string ScriptName = "install-homebrew.command";
     private const string StatusName = "install-homebrew.status";
 

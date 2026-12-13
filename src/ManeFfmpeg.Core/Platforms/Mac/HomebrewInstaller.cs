@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace ManeFfmpeg.Core.Platforms.Mac;
 
 // Homebrew writes scripts with Unix file modes; MacPlatform is the only one that offers this installer.
@@ -6,7 +8,11 @@ namespace ManeFfmpeg.Core.Platforms.Mac;
 /// <summary>Installs ffmpeg and mpv with Homebrew, and Homebrew itself in Terminal first when it's missing.</summary>
 /// <param name="findBrew">Finds brew; tests replace it and the next one.</param>
 /// <param name="openInTerminal">Runs Homebrew's installer script in a terminal.</param>
-public sealed class HomebrewInstaller(Func<string?>? findBrew = null, Func<string, Task>? openInTerminal = null) : IToolInstaller
+/// <param name="appleSilicon">
+/// Whether this Mac has Apple Silicon (tests set it): Homebrew has a ready-made ffmpeg-full only there.
+/// </param>
+public sealed class HomebrewInstaller(Func<string?>? findBrew = null, Func<string, Task>? openInTerminal = null, bool? appleSilicon = null)
+    : IToolInstaller
 {
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(1);
 
@@ -62,6 +68,45 @@ public sealed class HomebrewInstaller(Func<string?>? findBrew = null, Func<strin
         "libmpv" => "mpv",
         _ => null,
     };
+
+    /// <summary>
+    /// The standard ffmpeg, and homebrew-core's ffmpeg-full, which writes WebP and JPEG XL. ffmpeg-full is keg-only, so it
+    /// sits next to the standard one, which mpv keeps depending on. It's ready-made only for Apple Silicon: Intel Macs
+    /// build it and its many libraries from source.
+    /// </summary>
+    public IReadOnlyList<FfmpegBuild> FfmpegBuilds { get; } = (appleSilicon ?? RuntimeInformation.OSArchitecture == Architecture.Arm64)
+        ?
+        [
+            new("Standard", "ffmpeg",
+                "Homebrew's ready-made ffmpeg. It installs in a few minutes and does everything in the app, except WebP and " +
+                "JPEG XL pictures in Export frames.", WritesAllImageFormats: false),
+            new("With WebP and JPEG XL", Homebrew.CompleteFfmpeg,
+                "Homebrew's ready-made ffmpeg-full. It writes every format, and it installs next to the standard ffmpeg " +
+                "without replacing it. The download is much bigger: it brings some 45 libraries the app doesn't need, " +
+                "like text and speech recognition.", WritesAllImageFormats: true,
+                InstallingHint: "ffmpeg-full brings many libraries, so the download can take a while."),
+        ]
+        :
+        [
+            new("Standard", "ffmpeg",
+                "Homebrew's standard ffmpeg. It does everything in the app, except WebP and JPEG XL pictures in Export frames.",
+                WritesAllImageFormats: false),
+            new("With WebP and JPEG XL", Homebrew.CompleteFfmpeg,
+                "Homebrew's ffmpeg-full. It writes every format, and it installs next to the standard ffmpeg without " +
+                "replacing it. Homebrew has no ready-made one for Intel Macs, so it builds ffmpeg and some 45 libraries from " +
+                "source: this can take several hours and keeps the Mac busy. Choose it only if you really need WebP or " +
+                "JPEG XL pictures.", WritesAllImageFormats: true,
+                InstallingHint: "Building ffmpeg-full from source can take several hours; you can keep working meanwhile."),
+        ];
+
+    /// <summary>
+    /// ffmpeg-full, which is keg-only, in brew's opt folder; then the ffmpeg brew links next to itself (/opt/homebrew/bin,
+    /// /usr/local/bin).
+    /// </summary>
+    public IEnumerable<string> InstalledFfmpegCandidates(string manager) =>
+        Path.GetDirectoryName(manager) is { } bin && Path.GetDirectoryName(bin) is { } prefix
+            ? [Path.Combine(prefix, "opt", Homebrew.CompleteFfmpeg, "bin", "ffmpeg"), Path.Combine(bin, "ffmpeg")]
+            : [];
 
     public string InstallCommand(IEnumerable<string> packages) => $"brew install {string.Join(' ', packages)}";
 

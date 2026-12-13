@@ -7,7 +7,6 @@ using ManeFfmpeg.Core.Ffmpeg;
 using ManeFfmpeg.Core.Media;
 using ManeFfmpeg.Core.Model;
 using ManeFfmpeg.Core.Persistence;
-using ManeFfmpeg.Core.Platforms;
 
 namespace ManeFfmpeg.UI.ViewModels;
 
@@ -163,17 +162,9 @@ public sealed partial class ExportViewModel : ViewModelBase, IExportBar, IDispos
         _frames = new FrameSaveController(owner, this);
         _planTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(400), DispatcherPriority.Background, OnPlanTimer);
         ReloadPresets();
-        // Export frames needs a video, which a new window doesn't have yet: it starts as Export video.
-        Mode = _app.Settings.Current.ExportButton is ExportButtonMode.Frames ? ExportButtonMode.Video : _app.Settings.Current.ExportButton;
+        Mode = _app.Settings.Current.ExportButton;
         _app.Presets.Changed += OnPresetsChanged;
-        owner.StateChanged += (_, _) =>
-        {
-            UseFramesModeCommand.NotifyCanExecuteChanged();
-            // Export frames needs a video: removing the last one goes back to exporting the video.
-            if (IsFramesMode && State.Sources.Count == 0)
-                Mode = ExportButtonMode.Video;
-            InvalidatePlanPreview();
-        };
+        owner.StateChanged += (_, _) => InvalidatePlanPreview();
         owner.Catalog.Changed += _ => InvalidatePlanPreview();
         owner.PropertyChanged += (_, e) =>
         {
@@ -251,8 +242,7 @@ public sealed partial class ExportViewModel : ViewModelBase, IExportBar, IDispos
 
     partial void OnModeChanged(ExportButtonMode oldValue, ExportButtonMode newValue)
     {
-        // Export frames isn't remembered: it needs a video, and windows open without one.
-        if (newValue != ExportButtonMode.Frames && (_app.Settings.Current.ExportButton != newValue || _app.Settings.Current.ExportMode is null))
+        if (_app.Settings.Current.ExportButton != newValue || _app.Settings.Current.ExportMode is null)
             _app.Settings.Update(s => s.WithExportButton(newValue));
         if (KindOf(oldValue) != KindOf(newValue))
         {
@@ -283,10 +273,7 @@ public sealed partial class ExportViewModel : ViewModelBase, IExportBar, IDispos
     [RelayCommand(CanExecute = nameof(IsIdle))]
     private void UseConvertMode() => Mode = ExportButtonMode.Convert;
 
-    /// <summary>Export frames needs at least one video.</summary>
-    private bool CanUseFramesMode => IsIdle && State.Sources.Count > 0;
-
-    [RelayCommand(CanExecute = nameof(CanUseFramesMode))]
+    [RelayCommand(CanExecute = nameof(IsIdle))]
     private void UseFramesMode() => Mode = ExportButtonMode.Frames;
 
     partial void OnSelectedPresetChanged(Preset? value)

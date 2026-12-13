@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ManeFfmpeg.UI.Services;
+using ManeFfmpeg.Core.Ffmpeg;
 using ManeFfmpeg.Core.Mpv;
 using ManeFfmpeg.Core.Persistence;
 using ManeFfmpeg.Core.Platforms;
@@ -24,11 +25,27 @@ public sealed partial class SetupComponent(string name, string package, string p
 {
     /// <summary>"ffmpeg" or "libmpv".</summary>
     public string Name { get; } = name;
-    public string Package { get; } = package;
+    /// <summary>For ffmpeg, the chosen build's package.</summary>
+    [ObservableProperty]
+    public partial string Package { get; set; } = package;
+
     public string Purpose { get; } = purpose;
 
     [ObservableProperty]
     public partial bool IsSelected { get; set; } = true;
+}
+
+/// <summary>An ffmpeg build offered in the install dialog; one of them is picked.</summary>
+public sealed partial class SetupFfmpegBuild(FfmpegBuild build) : ObservableObject
+{
+    public FfmpegBuild Build { get; } = build;
+
+    public string Name => Build.Name;
+
+    public string Description => Build.Description;
+
+    [ObservableProperty]
+    public partial bool IsSelected { get; set; }
 }
 
 /// <summary>
@@ -46,23 +63,56 @@ public sealed partial class SetupViewModel : ViewModelBase, IDisposable
     private readonly Queue<string> _log = new();
     private CancellationTokenSource? _cts;
     private string? _manager;
+    private readonly bool _forImageFormats;
 
     /// <param name="components">What to offer; <see cref="MissingComponents"/> by default.</param>
     /// <param name="installer">The package manager; the platform's by default. Tests and debug automation replace it.</param>
     /// <param name="workDirectory">Where the package manager's installer keeps its files.</param>
-    public SetupViewModel(IEnumerable<SetupComponent>? components = null, IToolInstaller? installer = null, string? workDirectory = null)
+    /// <param name="forImageFormats">
+    /// Installs an ffmpeg that writes WebP and JPEG XL pictures, in place of one that can't (see <see cref="ForImageFormats"/>).
+    /// </param>
+    public SetupViewModel(IEnumerable<SetupComponent>? components = null, IToolInstaller? installer = null, string? workDirectory = null,
+        bool forImageFormats = false)
     {
         _installer = installer ?? Platform.Current.ToolInstaller
             ?? throw new PlatformNotSupportedException("The app doesn't install tools on this system.");
         _workDirectory = workDirectory ?? Path.Combine(AppPaths.TempDirectory, "setup");
+        _forImageFormats = forImageFormats;
         Components = [.. components ?? MissingComponents(_installer)];
         foreach (var component in Components)
-            component.PropertyChanged += (_, _) => OnSelectionChanged();
+            component.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(SetupComponent.IsSelected))
+                    OnSelectionChanged();
+            };
+        FfmpegBuilds = [.. _installer.FfmpegBuilds.Where(b => !forImageFormats || b.WritesAllImageFormats).Select(b => new SetupFfmpegBuild(b))];
+        foreach (var build in FfmpegBuilds)
+            build.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(SetupFfmpegBuild.IsSelected) && build.IsSelected)
+                    OnBuildChosen(build);
+            };
+        if (FfmpegBuilds.Count > 0)
+            FfmpegBuilds[0].IsSelected = true;
         _manager = _installer.FindManager();
         Step = _manager is null ? SetupStep.NeedsManager : SetupStep.Ready;
         AskAtStartup = _app.Settings.Current.AskToInstallAtStartup;
         AppLog.Write($"Setup: offering {string.Join(", ", Components.Select(c => c.Name))}; {_installer.ManagerName}: {_manager ?? "not found"}");
     }
+
+    /// <summary>The dialog that replaces an ffmpeg without libwebp or libjxl with one that has both.</summary>
+    public static SetupViewModel ForImageFormats(IToolInstaller? installer = null, string? workDirectory = null)
+    {
+        installer ??= Platform.Current.ToolInstaller ?? throw new PlatformNotSupportedException("The app doesn't install tools on this system.");
+        var build = installer.FfmpegBuilds.FirstOrDefault(b => b.WritesAllImageFormats)
+            ?? throw new PlatformNotSupportedException($"{installer.ManagerName} has no ffmpeg with WebP and JPEG XL.");
+        return new SetupViewModel([new SetupComponent("ffmpeg", build.Package, "Reads, analyzes and exports your videos.")], installer,
+            workDirectory, forImageFormats: true);
+    }
+
+    /// <summary>Whether <see cref="ForImageFormats"/> can install an ffmpeg that writes WebP and JPEG XL here.</summary>
+    public static bool CanInstallImageFormats =>
+        Platform.Current.ToolInstaller?.FfmpegBuilds.Any(b => b.WritesAllImageFormats) == true;
 
     /// <summary>Whether something this dialog installs is missing, on a platform where it installs things.</summary>
     public static bool IsNeeded => Platform.Current.ToolInstaller is { } installer && MissingComponents(installer).Any();
@@ -87,7 +137,39 @@ public sealed partial class SetupViewModel : ViewModelBase, IDisposable
 
     public string ManagerName => _installer.ManagerName;
 
-    public string Introduction => _installer.Introduction;
+    public string Title => _forImageFormats ? "Install ffmpeg with WebP and JPEG XL" : "Install missing components";
+
+    public string Introduction => _forImageFormats
+        ? $"Your ffmpeg can't write WebP or JPEG XL pictures. {_installer.ManagerName} can install an ffmpeg that writes both."
+        : _installer.Introduction;
+
+    /// <summary>The ffmpeg builds to choose from (more than one only where they differ, as on macOS).</summary>
+    public IReadOnlyList<SetupFfmpegBuild> FfmpegBuilds { get; }
+
+    /// <summary>The builds are listed to choose from: ffmpeg is offered and there's a choice.</summary>
+    public bool ShowBuilds => !_forImageFormats && FfmpegBuilds.Count > 1 && FfmpegComponent is not null;
+
+    /// <summary>What the one build offered does and costs, when there's no choice to show it in.</summary>
+    public string? BuildNote => _forImageFormats ? SelectedBuild?.Description : null;
+
+    public bool ShowComponents => !_forImageFormats;
+
+    public bool ShowAskAtStartup => !_forImageFormats;
+
+    private SetupComponent? FfmpegComponent => Components.FirstOrDefault(c => c.Name == "ffmpeg");
+
+    private FfmpegBuild? SelectedBuild => FfmpegBuilds.FirstOrDefault(b => b.IsSelected)?.Build;
+
+    private void OnBuildChosen(SetupFfmpegBuild chosen)
+    {
+        foreach (var other in FfmpegBuilds)
+            if (other != chosen)
+                other.IsSelected = false;
+        if (FfmpegComponent is { } ffmpeg)
+            ffmpeg.Package = chosen.Build.Package;
+        OnPropertyChanged(nameof(InstallCommand));
+        OnPropertyChanged(nameof(BuildNote));
+    }
 
     public string ManagerTitle => $"{_installer.ManagerName.ToUpperInvariant()} ISN'T INSTALLED";
 
@@ -243,7 +325,10 @@ public sealed partial class SetupViewModel : ViewModelBase, IDisposable
         lock (_log)
             _log.Clear();
         Log = "";
-        ShowStatus($"Installing {names}. {_installer.InstallingHint}");
+        var hint = FfmpegComponent is { } offered && chosen.Contains(offered) && SelectedBuild?.InstallingHint is { } buildHint
+            ? buildHint
+            : _installer.InstallingHint;
+        ShowStatus($"Installing {names}. {hint}");
         AppLog.Write($"Setup: {InstallCommand}");
 
         int code;
@@ -281,7 +366,17 @@ public sealed partial class SetupViewModel : ViewModelBase, IDisposable
         // libmpv first: the ToolsChanged raised when ffmpeg is located again also starts the open windows' previews.
         _app.LoadMpv();
         await _app.LocateToolsAsync();
+        // ffmpeg-full is keg-only, so the ffmpeg found may be another one, or none.
+        var problem = FfmpegComponent is { } ffmpeg && chosen.Contains(ffmpeg) && SelectedBuild is { WritesAllImageFormats: true }
+            ? await UseFfmpegWithImageFormatsAsync()
+            : null;
         var unusable = chosen.Where(c => !IsAvailable(c.Name)).ToList();
+        if (unusable.Count == 0 && problem is not null)
+        {
+            Step = SetupStep.Failed;
+            ShowStatus(problem, error: true);
+            return;
+        }
         if (unusable.Count == 0)
         {
             Step = SetupStep.Installed;
@@ -294,6 +389,41 @@ public sealed partial class SetupViewModel : ViewModelBase, IDisposable
         ShowStatus($"{_installer.ManagerName} installed {string.Join(" and ", unusable.Select(c => c.Name))}, but the app still can't use it. " +
                    $"Check the paths in Settings.{mpvError}", error: true);
     }
+
+    /// <summary>
+    /// Makes sure the ffmpeg the app uses now writes WebP and JPEG XL. When another ffmpeg is found first (one on PATH,
+    /// another package), or none (a keg-only formula), the new one's path goes into Settings. Returns what's still wrong,
+    /// or null; no ffmpeg at all is left to the caller.
+    /// </summary>
+    private async Task<string?> UseFfmpegWithImageFormatsAsync()
+    {
+        var tools = _app.Tools;
+        IReadOnlyList<string> missing = tools is null ? ["WebP", "JPEG XL"] : await MissingImageFormatsAsync(tools);
+        if (missing.Count == 0)
+            return null;
+        var saved = _app.Settings.Current;
+        foreach (var candidate in _installer.InstalledFfmpegCandidates(_manager!))
+        {
+            if (!File.Exists(candidate) || string.Equals(candidate, tools?.Ffmpeg, Platform.Current.PathComparison))
+                continue;
+            _app.Settings.Update(s => s with { FfmpegPath = candidate, FfprobePath = null });
+            await _app.LocateToolsAsync();
+            if (_app.Tools is { } found && await MissingImageFormatsAsync(found) is { Count: 0 })
+            {
+                AppLog.Write($"Setup: ffmpeg path set to {candidate}, which writes WebP and JPEG XL");
+                return null;
+            }
+            _app.Settings.Update(s => s with { FfmpegPath = saved.FfmpegPath, FfprobePath = saved.FfprobePath });
+            await _app.LocateToolsAsync();
+        }
+        if (tools is null)
+            return null;
+        return $"{_installer.ManagerName} finished, but the ffmpeg the app uses ({tools.Ffmpeg}) still can't write " +
+               $"{string.Join(" or ", missing)}. Its output above shows why; or set ffmpeg's path in Settings.";
+    }
+
+    private static async Task<IReadOnlyList<string>> MissingImageFormatsAsync(FfmpegTools tools) =>
+        FfmpegBuild.MissingImageFormats(await FfmpegEncoders.OfTypeAsync(tools, 'V'));
 
     private void AppendLog(string line)
     {
