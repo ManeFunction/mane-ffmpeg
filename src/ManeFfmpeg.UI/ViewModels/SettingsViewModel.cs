@@ -122,9 +122,28 @@ public sealed partial class SettingsViewModel : ViewModelBase
             : $"{MpvLibrary.LoadError}\n{MpvLibrary.InstallHint}";
     }
 
+    /// <summary>Counts the picture format checks, so one that ends after a newer one started is dropped.</summary>
+    private int _imageFormatsCheck;
+
+    /// <summary>
+    /// Started without waiting (the encoder list may take a moment); only the latest check sets the status, and a
+    /// failure is logged instead of lost.
+    /// </summary>
     private async Task RefreshImageFormatsAsync()
     {
-        var support = await ImageFormatSupport.OfAsync(_app.Tools);
+        var check = ++_imageFormatsCheck;
+        ImageFormatSupport support;
+        try
+        {
+            support = await ImageFormatSupport.OfAsync(_app.Tools);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Write($"Settings: checking ffmpeg's picture formats failed: {ex.Message}");
+            return;
+        }
+        if (check != _imageFormatsCheck)
+            return;
         var missing = support.Missing.Count > 0;
         CanUpgradeFfmpeg = missing && support.CanInstall;
         ImageFormatsStatus = !missing ? null
