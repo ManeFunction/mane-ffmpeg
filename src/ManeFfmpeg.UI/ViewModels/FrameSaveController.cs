@@ -114,7 +114,7 @@ internal sealed class FrameSaveController(MainWindowViewModel owner, IExportBar 
             else
             {
                 bar.ShowResult($"✓ Exported {saved} as {options.Format.Name} to {options.OutputFolder} in {took}{skipped}", failed: unreadable > 0);
-                await _app.NotifyAsync("Export framesed", $"{report.Outputs.Count} picture{(report.Outputs.Count == 1 ? " is" : "s are")} ready ({took}).");
+                await _app.NotifyAsync("Frames exported", $"{report.Outputs.Count} picture{(report.Outputs.Count == 1 ? " is" : "s are")} ready ({took}).");
             }
         }
         catch (Exception ex)
