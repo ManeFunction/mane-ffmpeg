@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Globalization;
 using ManeFfmpeg.Core.Persistence;
 
@@ -59,21 +58,6 @@ public sealed record AudioConversionOptions(
 
 /// <summary>A file to convert: its audio stream (ffmpeg's absolute stream index), length (for progress) and sample rate (0: unknown).</summary>
 public sealed record AudioConversionInput(string Id, string Path, int StreamIndex, TimeSpan Duration, int SampleRate = 0);
-
-public enum AudioConversionState
-{
-    Queued,
-    Running,
-    Succeeded,
-    Failed,
-    Cancelled,
-}
-
-/// <summary>Where one file's conversion is: its state, how far it got (0 to 1), its output and a failure's reason.</summary>
-public sealed record AudioConversionUpdate(string Id, AudioConversionState State, double Fraction, string? Output, string? Message);
-
-/// <summary>The files saved, and why each failed one failed ("name: reason").</summary>
-public sealed record AudioConversionReport(IReadOnlyList<string> Outputs, IReadOnlyList<string> Failures, int Cancelled, TimeSpan Elapsed);
 
 /// <summary>Converting audio files to another audio format, several at once, each with a single ffmpeg run.</summary>
 public static class AudioConversion
@@ -242,99 +226,15 @@ public static class AudioConversion
     /// Converts the files, <see cref="AudioConversionOptions.Parallel"/> at a time, in <paramref name="session"/> (which
     /// pauses or cancels them all). A file that fails doesn't stop the others.
     /// </summary>
-    public static async Task<AudioConversionReport> ConvertAsync(IReadOnlyList<AudioConversionInput> inputs, AudioConversionOptions options,
-        FfmpegTools tools, ExportSession session, IProgress<AudioConversionUpdate>? progress)
-    {
-        var started = DateTime.UtcNow;
-        var outputs = new ConcurrentBag<(int Index, string Path)>();
-        var failures = new ConcurrentBag<(int Index, string Message)>();
-        var cancelled = 0;
-
-        foreach (var input in inputs)
-            progress?.Report(new AudioConversionUpdate(input.Id, AudioConversionState.Queued, 0, null, null));
-
-        if (options.OutputFolder is { } folder)
-        {
-            try
-            {
-                Directory.CreateDirectory(folder);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                foreach (var input in inputs)
-                    progress?.Report(new AudioConversionUpdate(input.Id, AudioConversionState.Failed, 0, null, ex.Message));
-                return new AudioConversionReport([], [.. inputs.Select(i => $"{Path.GetFileName(i.Path)}: {ex.Message}")], 0, TimeSpan.Zero);
-            }
-        }
-
-        var parallel = new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(options.Parallel, 1, MaxParallel) };
-        try
-        {
-            await Parallel.ForEachAsync(inputs.Select((input, index) => (input, index)), parallel, async (item, _) =>
-            {
-                var (input, index) = item;
-                var name = Path.GetFileName(input.Path);
-                if (session.IsCancelled)
-                {
-                    Interlocked.Increment(ref cancelled);
-                    progress?.Report(new AudioConversionUpdate(input.Id, AudioConversionState.Cancelled, 0, null, null));
-                    return;
-                }
-                string output;
-                try
-                {
-                    // Two sources with the same name ("a.wav", "a.flac") never get one file: the claim is made on disk.
-                    output = OutputNaming.Claim(() => OutputPathFor(input.Path, options));
-                }
-                catch (ExportPlanException ex)
-                {
-                    failures.Add((index, $"{name}: {ex.Message}"));
-                    progress?.Report(new AudioConversionUpdate(input.Id, AudioConversionState.Failed, 0, null, ex.Message));
-                    return;
-                }
-
-                progress?.Report(new AudioConversionUpdate(input.Id, AudioConversionState.Running, 0, output, null));
-                var plan = new ExportPlan(ExportMode.AudioEncode,
-                    [new ExportStep("Converting", Arguments(input, options, output), input.Duration, true)], [], input.Duration, [])
-                {
-                    OutputPath = output,
-                    WorkDirectory = ExportSession.NewWorkDirectory("convert-audio"),
-                };
-                ExportResult result;
-                try
-                {
-                    result = await session.RunAsync(tools, plan, new SyncProgress<ExportProgress>(p =>
-                        progress?.Report(new AudioConversionUpdate(input.Id, AudioConversionState.Running, p.Fraction, output, null))));
-                }
-                catch (ObjectDisposedException)
-                {
-                    result = new ExportResult(ExportOutcome.Cancelled, "Cancelled", TimeSpan.Zero);
-                }
-                switch (result.Outcome)
-                {
-                    case ExportOutcome.Succeeded:
-                        outputs.Add((index, output));
-                        progress?.Report(new AudioConversionUpdate(input.Id, AudioConversionState.Succeeded, 1, output, null));
-                        break;
-                    case ExportOutcome.Cancelled:
-                        OutputNaming.DeleteClaim(output);
-                        Interlocked.Increment(ref cancelled);
-                        progress?.Report(new AudioConversionUpdate(input.Id, AudioConversionState.Cancelled, 0, null, null));
-                        break;
-                    default:
-                        OutputNaming.DeleteClaim(output);
-                        failures.Add((index, $"{name}: {result.Message}"));
-                        progress?.Report(new AudioConversionUpdate(input.Id, AudioConversionState.Failed, 0, null, result.Message));
-                        break;
-                }
-            });
-        }
-        catch (OperationCanceledException)
-        {
-        }
-        return new AudioConversionReport([.. outputs.OrderBy(o => o.Index).Select(o => o.Path)],
-            [.. failures.OrderBy(f => f.Index).Select(f => f.Message)], cancelled, DateTime.UtcNow - started);
-    }
+    public static Task<BatchReport> ConvertAsync(IReadOnlyList<AudioConversionInput> inputs, AudioConversionOptions options,
+        FfmpegTools tools, ExportSession session, IProgress<BatchUpdate>? progress) =>
+        BatchJob.RunAsync(inputs, new BatchSpec<AudioConversionInput>(
+            Id: i => i.Id,
+            Name: i => Path.GetFileName(i.Path),
+            OutputPath: i => OutputPathFor(i.Path, options),
+            Step: (i, output) => new ExportStep("Converting", Arguments(i, options, output), i.Duration, true),
+            ExportMode.AudioEncode, "convert-audio", options.OutputFolder, Math.Clamp(options.Parallel, 1, MaxParallel)),
+            tools, session, progress);
 
     /// <summary>The audio encoders <paramref name="tools"/>' ffmpeg has; empty when it can't be asked.</summary>
     public static Task<IReadOnlySet<string>> AudioEncodersAsync(FfmpegTools tools) => FfmpegEncoders.OfTypeAsync(tools, 'A');

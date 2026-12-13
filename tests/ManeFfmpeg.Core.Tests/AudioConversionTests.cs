@@ -228,10 +228,10 @@ public class AudioConversionTests(FfmpegFixture media) : IClassFixture<FfmpegFix
         // The same file three times: each gets its own name, never one another's.
         var inputs = Enumerable.Range(0, 3)
             .Select(i => new AudioConversionInput($"f{i}", media.Tone, info.AudioStreams[0].Index, info.Duration)).ToList();
-        var updates = new List<AudioConversionUpdate>();
+        var updates = new List<BatchUpdate>();
         using var session = new ExportSession("Converting", "Test", _ => new MemoryStream());
         var report = await AudioConversion.ConvertAsync(inputs, Options("flac", folder: output), tools, session,
-            new SyncProgress<AudioConversionUpdate>(u => { lock (updates) updates.Add(u); }));
+            new SyncProgress<BatchUpdate>(u => { lock (updates) updates.Add(u); }));
 
         Assert.Empty(report.Failures);
         Assert.Equal(3, report.Outputs.Count);
@@ -245,7 +245,7 @@ public class AudioConversionTests(FfmpegFixture media) : IClassFixture<FfmpegFix
         lock (updates)
         {
             foreach (var input in inputs)
-                Assert.Equal(AudioConversionState.Succeeded, updates.Last(u => u.Id == input.Id).State);
+                Assert.Equal(BatchState.Succeeded, updates.Last(u => u.Id == input.Id).State);
         }
     }
 

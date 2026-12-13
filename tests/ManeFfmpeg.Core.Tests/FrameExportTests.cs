@@ -256,6 +256,26 @@ public class FrameExportTests(FfmpegFixture media) : IClassFixture<FfmpegFixture
         Assert.Empty(Directory.GetFiles(folder));
     }
 
+    [FfmpegFact]
+    public async Task Cancelled_frames_leave_no_files()
+    {
+        var tools = FfmpegFixture.Tools!;
+        var info = await media.ProbeAsync(media.NoAudio);
+        var folder = Path.Combine(media.Directory, "cancelled-" + Guid.NewGuid().ToString("N")[..6]);
+        var items = Enumerable.Range(0, 3).Select(i => new FrameExportItem($"c{i}", media.NoAudio, "noaudio", info.Video!.Index,
+            TimeSpan.FromSeconds(i), TimeSpan.FromMilliseconds(33), new Rational(1, 1), false)).ToList();
+        var updates = new List<BatchUpdate>();
+        using var session = new ExportSession("test", "test", _ => new NoOpDisposable());
+        session.Cancel();
+        var report = await FrameExport.SaveAsync(items, Options("png", folder: folder), null, tools, session,
+            new SyncProgress<BatchUpdate>(u => { lock (updates) updates.Add(u); }));
+        Assert.Empty(report.Outputs);
+        Assert.Empty(report.Failures);
+        Assert.Equal(3, report.Cancelled);
+        Assert.All(items, i => Assert.Equal(BatchState.Cancelled, updates.Last(u => u.Id == i.Id).State));
+        Assert.Empty(Directory.GetFiles(folder));
+    }
+
     /// <summary>The picture's average brightness, 0–255.</summary>
     private static async Task<int> BrightnessAsync(FfmpegTools tools, string picture)
     {

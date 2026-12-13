@@ -91,9 +91,9 @@ internal sealed class FrameSaveController(MainWindowViewModel owner, IExportBar 
             paused => $"{finished.Count} of {count} saved{(paused ? " · paused" : "")}", converting: false);
         try
         {
-            var progress = new Progress<FrameExportUpdate>(u =>
+            var progress = new Progress<BatchUpdate>(u =>
             {
-                if (u.State is FrameExportState.Running || !finished.Add(u.Id))
+                if (!u.IsFinished || !finished.Add(u.Id))
                     return;
                 bar.ReportJob(finished.Count * 100.0 / count);
             });

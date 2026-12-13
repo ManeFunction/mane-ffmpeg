@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Globalization;
 using ManeFfmpeg.Core.Model;
 using ManeFfmpeg.Core.Persistence;
@@ -51,20 +50,6 @@ public sealed record FrameExportItem(
     Rational SampleAspectRatio,
     bool UnreliableSeeking,
     TimeSpan VideoStart = default);
-
-public enum FrameExportState
-{
-    Running,
-    Succeeded,
-    Failed,
-    Cancelled,
-}
-
-/// <summary>Where one frame is: its state, its picture and a failure's reason.</summary>
-public sealed record FrameExportUpdate(string Id, FrameExportState State, string? Output, string? Message);
-
-/// <summary>The pictures saved, and why each failed one failed ("name at time: reason").</summary>
-public sealed record FrameExportReport(IReadOnlyList<string> Outputs, IReadOnlyList<string> Failures, int Cancelled, TimeSpan Elapsed);
 
 /// <summary>Export frames: marked video frames written as pictures, each with its own ffmpeg run, a few at once.</summary>
 public static class FrameExport
@@ -229,96 +214,18 @@ public static class FrameExport
     /// Saves the frames, <see cref="Parallel"/> at a time, in <paramref name="session"/> (which pauses or cancels them
     /// all). A frame that fails doesn't stop the others.
     /// </summary>
-    public static async Task<FrameExportReport> SaveAsync(IReadOnlyList<FrameExportItem> items, FrameExportOptions options, CropRect? crop,
-        FfmpegTools tools, ExportSession session, IProgress<FrameExportUpdate>? progress)
-    {
-        var started = DateTime.UtcNow;
-        var outputs = new ConcurrentBag<(int Index, string Path)>();
-        var failures = new ConcurrentBag<(int Index, string Message)>();
-        var cancelled = 0;
-
-        try
-        {
-            Directory.CreateDirectory(options.OutputFolder);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            foreach (var item in items)
-                progress?.Report(new FrameExportUpdate(item.Id, FrameExportState.Failed, null, ex.Message));
-            return new FrameExportReport([], [ex.Message], 0, TimeSpan.Zero);
-        }
-
-        var parallel = new ParallelOptions { MaxDegreeOfParallelism = Parallel };
-        try
-        {
-            await System.Threading.Tasks.Parallel.ForEachAsync(items.Select((item, index) => (item, index)), parallel, async (entry, _) =>
-            {
-                var (item, index) = entry;
-                var name = $"{item.Name} at {TimeFormat.Display(item.Time)}";
-                if (session.IsCancelled)
-                {
-                    Interlocked.Increment(ref cancelled);
-                    progress?.Report(new FrameExportUpdate(item.Id, FrameExportState.Cancelled, null, null));
-                    return;
-                }
-                string output;
-                try
-                {
-                    // Two frames that get one name (the same millisecond of two videos named alike) never share a file.
-                    output = OutputNaming.Claim(() => OutputPathFor(item, options));
-                }
-                catch (ExportPlanException ex)
-                {
-                    failures.Add((index, $"{name}: {ex.Message}"));
-                    progress?.Report(new FrameExportUpdate(item.Id, FrameExportState.Failed, null, ex.Message));
-                    return;
-                }
-
-                progress?.Report(new FrameExportUpdate(item.Id, FrameExportState.Running, output, null));
-                var length = item.FrameDuration > TimeSpan.Zero ? item.FrameDuration : TimeSpan.FromMilliseconds(40);
-                var plan = new ExportPlan(ExportMode.Frame,
-                    [new ExportStep("Saving frame", Arguments(item, options, crop, output), length, true)], [], length, [])
-                {
-                    OutputPath = output,
-                    WorkDirectory = ExportSession.NewWorkDirectory("save-frames"),
-                };
-                ExportResult result;
-                try
-                {
-                    result = await session.RunAsync(tools, plan, null);
-                }
-                catch (ObjectDisposedException)
-                {
-                    result = new ExportResult(ExportOutcome.Cancelled, "Cancelled", TimeSpan.Zero);
-                }
-                // ffmpeg ends without an error when the seek lands past the last frame; it just writes nothing.
-                if (result.Outcome == ExportOutcome.Succeeded && !HasPicture(output))
-                    result = new ExportResult(ExportOutcome.Failed, "ffmpeg found no frame there", result.Elapsed);
-                switch (result.Outcome)
-                {
-                    case ExportOutcome.Succeeded:
-                        outputs.Add((index, output));
-                        progress?.Report(new FrameExportUpdate(item.Id, FrameExportState.Succeeded, output, null));
-                        break;
-                    case ExportOutcome.Cancelled:
-                        OutputNaming.DeleteClaim(output);
-                        Interlocked.Increment(ref cancelled);
-                        progress?.Report(new FrameExportUpdate(item.Id, FrameExportState.Cancelled, null, null));
-                        break;
-                    default:
-                        OutputNaming.DeleteClaim(output);
-                        failures.Add((index, $"{name}: {result.Message}"));
-                        progress?.Report(new FrameExportUpdate(item.Id, FrameExportState.Failed, null, result.Message));
-                        break;
-                }
-            });
-        }
-        catch (OperationCanceledException)
-        {
-        }
-        return new FrameExportReport([.. outputs.OrderBy(o => o.Index).Select(o => o.Path)],
-            [.. failures.OrderBy(f => f.Index).Select(f => f.Message)], cancelled, DateTime.UtcNow - started);
-    }
+    public static Task<BatchReport> SaveAsync(IReadOnlyList<FrameExportItem> items, FrameExportOptions options, CropRect? crop,
+        FfmpegTools tools, ExportSession session, IProgress<BatchUpdate>? progress) =>
+        BatchJob.RunAsync(items, new BatchSpec<FrameExportItem>(
+            Id: i => i.Id,
+            Name: i => $"{i.Name} at {TimeFormat.Display(i.Time)}",
+            OutputPath: i => OutputPathFor(i, options),
+            Step: (i, output) => new ExportStep("Saving frame", Arguments(i, options, crop, output),
+                i.FrameDuration > TimeSpan.Zero ? i.FrameDuration : TimeSpan.FromMilliseconds(40), true),
+            ExportMode.Frame, "save-frames", options.OutputFolder, Parallel,
+            // ffmpeg ends without an error when the seek lands past the last frame; it just writes nothing.
+            Check: output => HasPicture(output) ? null : "ffmpeg found no frame there"),
+            tools, session, progress);
 
     private static bool HasPicture(string path)
     {

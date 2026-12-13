@@ -98,33 +98,33 @@ public sealed partial class SourceItemViewModel(SourceMedia source, int colorInd
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ConvertState), nameof(ConvertProgress), nameof(ConvertOutput), nameof(ConvertText),
         nameof(IsConversionFinished), nameof(IsConversionFailed), nameof(ShowConvertBar))]
-    public partial AudioConversionUpdate? Conversion { get; private set; }
+    public partial BatchUpdate? Conversion { get; private set; }
 
-    public AudioConversionState? ConvertState => Conversion?.State;
+    public BatchState? ConvertState => Conversion?.State;
 
     /// <summary>How far the conversion got, 0 to 100.</summary>
-    public double ConvertProgress => Conversion is { State: AudioConversionState.Succeeded } ? 100 : (Conversion?.Fraction ?? 0) * 100;
+    public double ConvertProgress => Conversion is { State: BatchState.Succeeded } ? 100 : (Conversion?.Fraction ?? 0) * 100;
 
     /// <summary>The converted file, while it's written and once it's saved.</summary>
     public string? ConvertOutput => Conversion?.Output;
 
-    public bool IsConversionFinished => ConvertState is AudioConversionState.Succeeded or AudioConversionState.Failed or AudioConversionState.Cancelled;
+    public bool IsConversionFinished => ConvertState is BatchState.Succeeded or BatchState.Failed or BatchState.Cancelled;
 
-    public bool IsConversionFailed => ConvertState == AudioConversionState.Failed;
+    public bool IsConversionFailed => ConvertState == BatchState.Failed;
 
-    public bool ShowConvertBar => ConvertState is AudioConversionState.Queued or AudioConversionState.Running or AudioConversionState.Succeeded;
+    public bool ShowConvertBar => ConvertState is BatchState.Queued or BatchState.Running or BatchState.Succeeded;
 
     public string ConvertText => ConvertState switch
     {
         null => IsProblem ? "Can't be converted" : Status == SourceStatus.Analyzing ? "" : "Ready to convert",
-        AudioConversionState.Queued => "Waiting…",
-        AudioConversionState.Running => string.Create(CultureInfo.InvariantCulture, $"Converting… {ConvertProgress:0}%"),
-        AudioConversionState.Succeeded => $"✓ {System.IO.Path.GetFileName(ConvertOutput)}",
-        AudioConversionState.Failed => $"Failed: {Conversion!.Message}",
+        BatchState.Queued => "Waiting…",
+        BatchState.Running => string.Create(CultureInfo.InvariantCulture, $"Converting… {ConvertProgress:0}%"),
+        BatchState.Succeeded => $"✓ {System.IO.Path.GetFileName(ConvertOutput)}",
+        BatchState.Failed => $"Failed: {Conversion!.Message}",
         _ => "Cancelled",
     };
 
-    public void ApplyConversion(AudioConversionUpdate update) => Conversion = update;
+    public void ApplyConversion(BatchUpdate update) => Conversion = update;
 
     public void ClearConversion() => Conversion = null;
 

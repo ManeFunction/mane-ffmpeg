@@ -94,7 +94,7 @@ internal sealed class AudioConversionController(MainWindowViewModel owner, IExpo
         {
             file.ClearConversion();
             if (input is null)
-                file.ApplyConversion(new AudioConversionUpdate(file.Id, AudioConversionState.Failed, 0, null, "can't be read"));
+                file.ApplyConversion(new BatchUpdate(file.Id, BatchState.Failed, 0, null, "can't be read"));
         }
         var byId = ready.ToDictionary(r => r.File.Id, r => r.File);
         var fractions = new Dictionary<string, double>();
@@ -105,7 +105,7 @@ internal sealed class AudioConversionController(MainWindowViewModel owner, IExpo
             paused => $"{finished} of {count} converted{(paused ? " · paused" : "")}", converting: true);
         try
         {
-            var progress = new Progress<AudioConversionUpdate>(u =>
+            var progress = new Progress<BatchUpdate>(u =>
             {
                 if (!byId.TryGetValue(u.Id, out var file))
                     return;
