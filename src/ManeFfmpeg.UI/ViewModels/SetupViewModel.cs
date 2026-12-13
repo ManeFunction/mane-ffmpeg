@@ -424,20 +424,16 @@ public sealed partial class SetupViewModel : ViewModelBase, IDisposable
         IReadOnlyList<string> missing = tools is null ? ["WebP", "JPEG XL"] : await MissingImageFormatsAsync(tools);
         if (missing.Count == 0)
             return null;
-        var saved = _app.Settings.Current;
-        foreach (var candidate in _installer.InstalledFfmpegCandidates(_manager!))
+        // Each candidate is looked at on its own: only the one that writes both goes into Settings.
+        var chosen = await FfmpegChoice.PickAsync(_installer.InstalledFfmpegCandidates(_manager!), tools?.Ffmpeg,
+            async found => await FfmpegEncoders.OfTypeAsync(found, 'V') is { Count: > 0 } encoders
+                && FfmpegBuild.MissingImageFormats(encoders).Count == 0);
+        if (chosen is not null)
         {
-            if (!File.Exists(candidate) || string.Equals(candidate, tools?.Ffmpeg, Platform.Current.PathComparison))
-                continue;
-            _app.Settings.Update(s => s with { FfmpegPath = candidate, FfprobePath = null });
+            _app.Settings.Update(s => s with { FfmpegPath = chosen.Ffmpeg, FfprobePath = null });
             await _app.LocateToolsAsync();
-            if (_app.Tools is { } found && await MissingImageFormatsAsync(found) is { Count: 0 })
-            {
-                AppLog.Write($"Setup: ffmpeg path set to {candidate}, which writes WebP and JPEG XL");
-                return null;
-            }
-            _app.Settings.Update(s => s with { FfmpegPath = saved.FfmpegPath, FfprobePath = saved.FfprobePath });
-            await _app.LocateToolsAsync();
+            AppLog.Write($"Setup: ffmpeg path set to {chosen.Ffmpeg}, which writes WebP and JPEG XL");
+            return null;
         }
         if (tools is null)
             return null;
