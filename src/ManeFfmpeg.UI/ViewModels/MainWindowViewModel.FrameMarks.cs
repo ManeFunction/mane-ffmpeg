@@ -20,8 +20,24 @@ public sealed partial class MainWindowViewModel
     /// <summary>The frame at the playhead is marked.</summary>
     public bool IsFrameMarked => FrameAtPlayhead is { } frame && State.FrameMarks.Contains(frame);
 
+    /// <summary>Counts finished video analyses, which can place marks that had no frame rate yet.</summary>
+    private int _analyses;
+
+    /// <summary>The placed marks for one project state and analysis count, so painting and playhead moves reuse them.</summary>
+    private (ProjectState State, int Analyses, IReadOnlyList<PlacedFrameMark> Marks)? _placedFrameMarks;
+
     /// <summary>The marks the timeline plays, where it plays them.</summary>
-    public IReadOnlyList<PlacedFrameMark> PlacedFrameMarks => FrameMarkEditor.Placed(State, GridOf);
+    public IReadOnlyList<PlacedFrameMark> PlacedFrameMarks
+    {
+        get
+        {
+            if (_placedFrameMarks is { } cached && ReferenceEquals(cached.State, State) && cached.Analyses == _analyses)
+                return cached.Marks;
+            var marks = FrameMarkEditor.Placed(State, GridOf);
+            _placedFrameMarks = (State, _analyses, marks);
+            return marks;
+        }
+    }
 
     public string FrameMarkText => IsFrameMarked ? "Unmark frame (M)" : "Mark frame (M)";
 

@@ -247,6 +247,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable, IA
             item.Status = _catalog.Status(sourceId);
             item.Error = _catalog.Error(sourceId);
         }
+        _analyses++;
         Timeline.Invalidate();
         OnFrameMarksChanged();
     }
