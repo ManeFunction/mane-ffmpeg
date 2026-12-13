@@ -76,6 +76,13 @@ internal sealed class FrameSaveController(MainWindowViewModel owner, IExportBar 
             Path.GetDirectoryName(items[0].Path), SetupViewModel.CanInstallImageFormats, Platform.Current.ImageFormatsHint);
         if (await view.AskFrameExportAsync(dialog) is not { } options)
             return;
+        // The dialog's Install… may have switched to another ffmpeg: the one that saves is the app's ffmpeg now.
+        if (_app.Tools is not { } current)
+        {
+            bar.ShowResult(_app.ToolsError ?? "ffmpeg not found", failed: true);
+            return;
+        }
+        tools = current;
 
         var count = items.Count;
         var finished = new HashSet<string>();
