@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Runtime.Versioning;
 using CliWrap;
 using CliWrap.Buffered;
-using ManeFfmpeg.Core.Platforms;
 using ManeFfmpeg.Core.Platforms.Mac;
 
 namespace ManeFfmpeg.Core.Tests;
@@ -143,14 +142,5 @@ public class HomebrewTests
         var builds = new HomebrewInstaller(() => null, appleSilicon: false).FfmpegBuilds;
         Assert.Contains("several hours", builds[1].Description);
         Assert.DoesNotContain("from source", new HomebrewInstaller(() => null, appleSilicon: true).FfmpegBuilds[1].Description);
-    }
-
-    [Fact]
-    public void Missing_image_formats_are_named_and_unknown_encoders_miss_none()
-    {
-        Assert.Equal(["WebP", "JPEG XL"], FfmpegBuild.MissingImageFormats(new HashSet<string> { "png", "mjpeg" }));
-        Assert.Equal(["JPEG XL"], FfmpegBuild.MissingImageFormats(new HashSet<string> { "libwebp" }));
-        Assert.Empty(FfmpegBuild.MissingImageFormats(new HashSet<string> { "libwebp", "libjxl" }));
-        Assert.Empty(FfmpegBuild.MissingImageFormats(null));
     }
 }

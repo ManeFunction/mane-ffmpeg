@@ -20,21 +20,20 @@ public sealed record ImageFormatChoice(ImageFormat Format, bool Available)
 public sealed partial class SaveFramesViewModel : ViewModelBase
 {
     private readonly SettingsStore _settings;
-    private readonly string? _installHint;
+    private ImageFormatSupport _support;
 
-    /// <param name="encoders">The video encoders ffmpeg has; null or empty when unknown (every format is offered).</param>
+    /// <param name="support">
+    /// What the user's ffmpeg writes, and how to get the rest (from here: see <see cref="InstallFormats"/>); null when
+    /// unknown (every format is offered).
+    /// </param>
     /// <param name="hasCrop">The project has a crop, which the pictures may take too.</param>
-    /// <param name="canInstallFormats">An ffmpeg that writes every format can be installed from here (see <see cref="InstallFormats"/>).</param>
-    /// <param name="installHint">Where it can't, how to get one.</param>
-    public SaveFramesViewModel(int frameCount, IReadOnlySet<string>? encoders, SettingsStore settings, bool hasCrop, string? suggestedFolder,
-        bool canInstallFormats = false, string? installHint = null)
+    public SaveFramesViewModel(int frameCount, ImageFormatSupport? support, SettingsStore settings, bool hasCrop, string? suggestedFolder)
     {
         _settings = settings;
         FrameCount = frameCount;
         HasCrop = hasCrop;
-        CanInstallFormats = canInstallFormats;
-        _installHint = installHint;
-        Formats = Choices(encoders);
+        _support = support ?? new ImageFormatSupport(new HashSet<string>());
+        Formats = Choices(_support);
 
         var last = settings.Current.LastFrameExport;
         OutputFolder = last?.OutputFolder ?? suggestedFolder;
@@ -52,19 +51,19 @@ public sealed partial class SaveFramesViewModel : ViewModelBase
 
     public IReadOnlyList<ImageFormatChoice> Formats { get; private set; }
 
-    private static List<ImageFormatChoice> Choices(IReadOnlySet<string>? encoders) =>
-        [.. FrameExport.Formats.Select(f => new ImageFormatChoice(f, encoders is not { Count: > 0 } || encoders.Contains(f.Encoder)))];
+    private static List<ImageFormatChoice> Choices(ImageFormatSupport support) =>
+        [.. FrameExport.Formats.Select(f => new ImageFormatChoice(f, support.Writes(f)))];
 
     /// <summary>Installing an ffmpeg that writes every format is offered for one the user's can't write.</summary>
-    public bool CanInstallFormats { get; }
+    public bool CanInstallFormats => _support.CanInstall;
 
     public bool ShowInstallFormats => CanInstallFormats && !SelectedFormat.Available;
 
     /// <summary>
-    /// Installs an ffmpeg that writes every format and returns its video encoders, or null when nothing changed (set by
-    /// the window).
+    /// Installs an ffmpeg that writes every format and returns what the app's ffmpeg writes now, or null when there's
+    /// none (set by the window).
     /// </summary>
-    public Func<Task<IReadOnlySet<string>?>>? InstallFormatsAsync { get; set; }
+    public Func<Task<ImageFormatSupport?>>? InstallFormatsAsync { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(QualityName), nameof(FormatHint), nameof(Summary), nameof(ShowInstallFormats))]
@@ -116,7 +115,7 @@ public sealed partial class SaveFramesViewModel : ViewModelBase
     public string FormatHint => SelectedFormat switch
     {
         { Available: false } when CanInstallFormats => "Your ffmpeg can't write this format; choose another one or install an ffmpeg that can.",
-        { Available: false } => "Your ffmpeg can't write this format; choose another one." + (_installHint is null ? "" : $" {_installHint}"),
+        { Available: false } => "Your ffmpeg can't write this format; choose another one." + (_support.Hint is { } hint ? $" {hint}" : ""),
         { Format.Lossless: true } => "Lossless: the frame is kept exactly as decoded (bigger files).",
         _ => "Lossy: smaller files, at the quality chosen.",
     };
@@ -166,17 +165,18 @@ public sealed partial class SaveFramesViewModel : ViewModelBase
     [RelayCommand]
     private async Task InstallFormats()
     {
-        if (InstallFormatsAsync is null || await InstallFormatsAsync() is not { Count: > 0 } encoders)
+        if (InstallFormatsAsync is null || await InstallFormatsAsync() is not { IsKnown: true } support)
             return;
-        UpdateEncoders(encoders);
+        UpdateSupport(support);
     }
 
-    /// <summary>Offers the formats an ffmpeg with <paramref name="encoders"/> writes, keeping the chosen format and quality.</summary>
-    public void UpdateEncoders(IReadOnlySet<string> encoders)
+    /// <summary>Offers the formats <paramref name="support"/> says the ffmpeg writes, keeping the chosen format and quality.</summary>
+    public void UpdateSupport(ImageFormatSupport support)
     {
         var format = SelectedFormat.Format;
         var quality = SelectedQuality;
-        Formats = Choices(encoders);
+        _support = support;
+        Formats = Choices(support);
         OnPropertyChanged(nameof(Formats));
         SelectedFormat = Formats.First(f => f.Format == format);
         if (quality is not null && Qualities.Contains(quality))

@@ -6,12 +6,14 @@ namespace ManeFfmpeg.UI.Tests;
 
 public class SaveFramesViewModelTests
 {
+    private static ImageFormatSupport Support(params string[] encoders) => new(encoders.ToHashSet());
+
     private static SettingsStore Settings() => new(Path.Combine(Path.GetTempPath(), $"settings-{Guid.NewGuid():N}.json"));
 
     [Fact]
     public void Formats_ffmpeg_can_t_write_are_listed_but_can_t_be_saved()
     {
-        var dialog = new SaveFramesViewModel(3, new HashSet<string> { "png", "mjpeg" }, Settings(), hasCrop: false, "/videos");
+        var dialog = new SaveFramesViewModel(3, Support("png", "mjpeg"), Settings(), hasCrop: false, "/videos");
         Assert.Equal("Export 3 frames", dialog.Heading);
         Assert.Equal(FrameExport.Formats.Count, dialog.Formats.Count);
         Assert.Equal("png", dialog.SelectedFormat.Format.Id);
@@ -31,14 +33,14 @@ public class SaveFramesViewModelTests
     [Fact]
     public async Task Installing_an_ffmpeg_with_every_format_makes_the_chosen_one_available()
     {
-        var dialog = new SaveFramesViewModel(1, new HashSet<string> { "png" }, Settings(), hasCrop: false, "/videos",
-            canInstallFormats: true);
+        var dialog = new SaveFramesViewModel(1, new ImageFormatSupport(new HashSet<string> { "png" }, CanInstall: true), Settings(),
+            hasCrop: false, "/videos");
         dialog.SelectedFormat = dialog.Formats.First(f => f.Format.Id == "jxl");
         dialog.SelectedQuality = dialog.Qualities[0];
         Assert.True(dialog.ShowInstallFormats);
         Assert.Contains("install an ffmpeg that can", dialog.FormatHint);
 
-        dialog.InstallFormatsAsync = () => Task.FromResult<IReadOnlySet<string>?>(new HashSet<string> { "png", "libwebp", "libjxl" });
+        dialog.InstallFormatsAsync = () => Task.FromResult<ImageFormatSupport?>(Support("png", "libwebp", "libjxl"));
         await dialog.InstallFormatsCommand.ExecuteAsync(null);
         Assert.Equal("jxl", dialog.SelectedFormat.Format.Id);
         Assert.True(dialog.SelectedFormat.Available);
@@ -50,8 +52,8 @@ public class SaveFramesViewModelTests
     [Fact]
     public void Without_an_installer_the_hint_says_how_to_get_the_format()
     {
-        var dialog = new SaveFramesViewModel(1, new HashSet<string> { "png" }, Settings(), hasCrop: false, "/videos",
-            installHint: "Install your distribution's ffmpeg.");
+        var dialog = new SaveFramesViewModel(1, new ImageFormatSupport(new HashSet<string> { "png" }, Hint: "Install your distribution's ffmpeg."),
+            Settings(), hasCrop: false, "/videos");
         dialog.SelectedFormat = dialog.Formats.First(f => f.Format.Id == "webp");
         Assert.False(dialog.ShowInstallFormats);
         Assert.EndsWith("Install your distribution's ffmpeg.", dialog.FormatHint);

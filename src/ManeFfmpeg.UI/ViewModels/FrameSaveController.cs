@@ -1,7 +1,6 @@
 using ManeFfmpeg.Core.Editing;
 using ManeFfmpeg.Core.Ffmpeg;
 using ManeFfmpeg.Core.Model;
-using ManeFfmpeg.Core.Platforms;
 
 namespace ManeFfmpeg.UI.ViewModels;
 
@@ -74,9 +73,8 @@ internal sealed class FrameSaveController(MainWindowViewModel owner, IExportBar 
         }
         if (owner.View is not { } view)
             return;
-        var encoders = await FfmpegEncoders.OfTypeAsync(tools, 'V');
-        var dialog = new SaveFramesViewModel(items.Count, encoders, App.Settings, owner.State.Crop is not null,
-            Path.GetDirectoryName(items[0].Path), SetupViewModel.CanInstallImageFormats, Platform.Current.ImageFormatsHint);
+        var dialog = new SaveFramesViewModel(items.Count, await ImageFormatSupport.OfAsync(tools), App.Settings, owner.State.Crop is not null,
+            Path.GetDirectoryName(items[0].Path));
         if (await view.AskFrameExportAsync(dialog) is not { } options)
             return;
         // The dialog's Install… may have switched to another ffmpeg: the one that saves is the app's ffmpeg now.

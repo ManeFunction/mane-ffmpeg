@@ -124,11 +124,12 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
     private async Task RefreshImageFormatsAsync()
     {
-        var missing = _app.Tools is { } tools ? FfmpegBuild.MissingImageFormats(await FfmpegEncoders.OfTypeAsync(tools, 'V')) : [];
-        CanUpgradeFfmpeg = missing.Count > 0 && SetupViewModel.CanInstallImageFormats;
-        ImageFormatsStatus = missing.Count == 0 ? null
-            : $"This ffmpeg can't write {string.Join(" or ", missing)} pictures in Export frames." +
-              (CanUpgradeFfmpeg ? "" : Platform.Current.ImageFormatsHint is { } hint ? $" {hint}" : "");
+        var support = await ImageFormatSupport.OfAsync(_app.Tools);
+        var missing = support.Missing.Count > 0;
+        CanUpgradeFfmpeg = missing && support.CanInstall;
+        ImageFormatsStatus = !missing ? null
+            : $"This ffmpeg can't write {support.MissingNames} pictures in Export frames." +
+              (CanUpgradeFfmpeg ? "" : support.Hint is { } hint ? $" {hint}" : "");
     }
 
     /// <summary>After an install: the path it may have set, and what the tools are now.</summary>

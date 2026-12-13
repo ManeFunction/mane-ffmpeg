@@ -12,6 +12,9 @@ public sealed record ImageQuality(string Label, IReadOnlyList<string> Arguments)
 /// compression, as <see cref="QualityName"/> says).
 /// </summary>
 /// <param name="EvenSize">The encoder only takes even widths and heights (4:2:0 chroma): a pixel is cut off an odd edge.</param>
+/// <param name="NeedsFullBuild">
+/// Many ffmpeg builds lack its encoder; the full builds the installers offer have it (see <see cref="ImageFormatSupport"/>).
+/// </param>
 public sealed record ImageFormat(
     string Id,
     string Name,
@@ -21,7 +24,8 @@ public sealed record ImageFormat(
     string QualityName,
     IReadOnlyList<ImageQuality> Qualities,
     int DefaultQuality,
-    bool EvenSize = false)
+    bool EvenSize = false,
+    bool NeedsFullBuild = false)
 {
     public string DisplayName => $"{Name} (.{Extension})";
 }
@@ -89,12 +93,12 @@ public static class FrameExport
         [
             Q("Lossless", "-lossless", "1"), Q("95", "-quality", "95"), Q("90", "-quality", "90"), Q("80", "-quality", "80"),
             Q("70", "-quality", "70"), Q("50", "-quality", "50"),
-        ], 2),
+        ], 2, NeedsFullBuild: true),
         new("jxl", "JPEG XL", "jxl", "libjxl", false, "Quality",
         [
             Q("Lossless", "-distance", "0"), Q("Visually lossless", "-distance", "1"), Q("High", "-distance", "2"),
             Q("Good", "-distance", "3"),
-        ], 1),
+        ], 1, NeedsFullBuild: true),
     ];
 
     /// <summary>The sizes offered: the frame as it is, a half or a quarter of it, or at most a width.</summary>

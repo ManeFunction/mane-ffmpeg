@@ -190,7 +190,7 @@ public interface IPlatform
 
     /// <summary>
     /// How to get an ffmpeg that writes WebP and JPEG XL pictures where <see cref="ToolInstaller"/> can't install
-    /// one; null where it can.
+    /// one; null where it can. Read through <see cref="Ffmpeg.ImageFormatSupport"/>.
     /// </summary>
     string? ImageFormatsHint { get; }
 

@@ -156,7 +156,7 @@ public class AudioConversionTests(FfmpegFixture media) : IClassFixture<FfmpegFix
             """;
         var encoders = FfmpegEncoders.Parse(text);
         Assert.Equal(["flac", "libx264", "vorbis"], encoders.Keys.Order());
-        Assert.Equal(["flac", "vorbis"], encoders.Where(e => e.Value == 'A').Select(e => e.Key).Order());
+        Assert.Equal(["flac", "vorbis"], encoders.Where(e => e.Value == EncoderType.Audio).Select(e => e.Key).Order());
     }
 
     [Fact]
@@ -275,7 +275,7 @@ public class AudioConversionTests(FfmpegFixture media) : IClassFixture<FfmpegFix
     public async Task EveryFormatAndQualityConverts()
     {
         var tools = FfmpegFixture.Tools!;
-        var encoders = await FfmpegEncoders.OfTypeAsync(tools, 'A');
+        var encoders = await FfmpegEncoders.OfTypeAsync(tools, EncoderType.Audio);
         var info = await new Ffprobe(tools).ProbeAsync(media.Tone);
         var output = Path.Combine(media.Directory, "every-" + Guid.NewGuid().ToString("N")[..6]);
         var failures = new List<string>();

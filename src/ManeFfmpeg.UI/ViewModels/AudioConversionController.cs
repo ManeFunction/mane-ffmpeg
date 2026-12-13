@@ -67,7 +67,7 @@ internal sealed class AudioConversionController(MainWindowViewModel owner, IExpo
         }
         if (owner.View is not { } view)
             return;
-        var encoders = await FfmpegEncoders.OfTypeAsync(tools, 'A');
+        var encoders = await FfmpegEncoders.OfTypeAsync(tools, EncoderType.Audio);
         var dialog = new ConvertAudioViewModel(ready.Count, encoders, App.Settings, Path.GetDirectoryName(ready[0].File.Path));
         if (await view.AskAudioConversionAsync(dialog) is not { } options)
             return;

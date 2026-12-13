@@ -135,10 +135,6 @@ public sealed partial class SetupViewModel : ViewModelBase, IDisposable
             workDirectory, SetupPurpose.ImageFormats(installer));
     }
 
-    /// <summary>Whether <see cref="ForImageFormats"/> can install an ffmpeg that writes WebP and JPEG XL here.</summary>
-    public static bool CanInstallImageFormats =>
-        Platform.Current.ToolInstaller?.FfmpegBuilds.Any(b => b.WritesAllImageFormats) == true;
-
     /// <summary>Whether something this dialog installs is missing, on a platform where it installs things.</summary>
     public static bool IsNeeded => Platform.Current.ToolInstaller is { } installer && MissingComponents(installer).Any();
 
@@ -421,13 +417,12 @@ public sealed partial class SetupViewModel : ViewModelBase, IDisposable
     private async Task<string?> UseFfmpegWithImageFormatsAsync()
     {
         var tools = _app.Tools;
-        IReadOnlyList<string> missing = tools is null ? ["WebP", "JPEG XL"] : await MissingImageFormatsAsync(tools);
-        if (missing.Count == 0)
+        var support = tools is null ? null : await ImageFormatSupport.OfAsync(tools);
+        if (support is { Missing.Count: 0 })
             return null;
         // Each candidate is looked at on its own: only the one that writes both goes into Settings.
         var chosen = await FfmpegChoice.PickAsync(_installer.InstalledFfmpegCandidates(_manager!), tools?.Ffmpeg,
-            async found => await FfmpegEncoders.OfTypeAsync(found, 'V') is { Count: > 0 } encoders
-                && FfmpegBuild.MissingImageFormats(encoders).Count == 0);
+            async found => (await ImageFormatSupport.OfAsync(found)).WritesAll);
         if (chosen is not null)
         {
             _app.Settings.Update(s => s with { FfmpegPath = chosen.Ffmpeg, FfprobePath = null });
@@ -435,14 +430,11 @@ public sealed partial class SetupViewModel : ViewModelBase, IDisposable
             AppLog.Write($"Setup: ffmpeg path set to {chosen.Ffmpeg}, which writes WebP and JPEG XL");
             return null;
         }
-        if (tools is null)
+        if (tools is null || support is null)
             return null;
         return $"{_installer.ManagerName} finished, but the ffmpeg the app uses ({tools.Ffmpeg}) still can't write " +
-               $"{string.Join(" or ", missing)}. Its output above shows why; or set ffmpeg's path in Settings.";
+               $"{support.MissingNames}. Its output above shows why; or set ffmpeg's path in Settings.";
     }
-
-    private static async Task<IReadOnlyList<string>> MissingImageFormatsAsync(FfmpegTools tools) =>
-        FfmpegBuild.MissingImageFormats(await FfmpegEncoders.OfTypeAsync(tools, 'V'));
 
     private void AppendLog(string line)
     {
