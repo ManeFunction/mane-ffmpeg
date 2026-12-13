@@ -171,9 +171,9 @@ internal static partial class DebugAutomation
                         vm.ToggleFrameMarkCommand.Execute(null);
                         Console.WriteLine($"[frame-mark] {vm.StatusMessage} marks: {string.Join(", ", vm.State.FrameMarks.Select(m => m.Time))}");
                         break;
-                    case "save-frames":
-                        // save-frames <format id> <folder> [dialog snapshot]: Export frames, confirming its dialog
-                        await SaveFramesAsync(window, arg.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+                    case "export-frames":
+                        // export-frames <format id> <folder> [dialog snapshot]: Export frames, confirming its dialog
+                        await ExportFramesAsync(window, arg.Split(' ', StringSplitOptions.RemoveEmptyEntries));
                         break;
                     case "preset":
                         vm.Export.SelectedPreset = vm.Export.Presets.First(p => p.Name == arg);

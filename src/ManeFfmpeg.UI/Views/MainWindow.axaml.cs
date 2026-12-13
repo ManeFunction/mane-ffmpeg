@@ -779,7 +779,7 @@ public partial class MainWindow : Window, IMainWindowView
 
     public Task<AudioConversionOptions?> AskAudioConversionAsync(ConvertAudioViewModel dialog) => new ConvertAudioWindow(dialog).ShowAsync(this);
 
-    public Task<FrameExportOptions?> AskFrameExportAsync(SaveFramesViewModel dialog) => new SaveFramesWindow(dialog).ShowAsync(this);
+    public Task<FrameExportOptions?> AskFrameExportAsync(ExportFramesViewModel dialog) => new ExportFramesWindow(dialog).ShowAsync(this);
 
     public void ShowPresets(PresetKind kind) => new PresetsWindow(kind).ShowModal(this);
 

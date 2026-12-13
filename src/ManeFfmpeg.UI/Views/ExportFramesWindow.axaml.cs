@@ -6,17 +6,17 @@ using ManeFfmpeg.UI.ViewModels;
 
 namespace ManeFfmpeg.UI.Views;
 
-/// <summary>The Export frames dialog (see <see cref="SaveFramesViewModel"/>); closes with the options, or null.</summary>
-public partial class SaveFramesWindow : Window
+/// <summary>The Export frames dialog (see <see cref="ExportFramesViewModel"/>); closes with the options, or null.</summary>
+public partial class ExportFramesWindow : Window
 {
-    public SaveFramesWindow()
+    public ExportFramesWindow()
     {
         InitializeComponent();
         // Its folder field needs Cut, Copy and Paste, which macOS only offers through the Edit menu.
         EditMenu.Attach(this);
     }
 
-    public SaveFramesWindow(SaveFramesViewModel vm) : this()
+    public ExportFramesWindow(ExportFramesViewModel vm) : this()
     {
         DataContext = vm;
         vm.RequestClose = options => Close(options);

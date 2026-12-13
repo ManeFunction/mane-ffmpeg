@@ -9,7 +9,7 @@ namespace ManeFfmpeg.UI.ViewModels;
 /// size and folder the Export frames dialog asks for. The frames are taken as they were when saving started, so the
 /// project stays editable meanwhile.
 /// </summary>
-internal sealed class FrameSaveController(MainWindowViewModel owner, IExportBar bar) : BatchBarJob(bar)
+internal sealed class FrameExportController(MainWindowViewModel owner, IExportBar bar) : BatchBarJob(bar)
 {
     private static readonly BatchBarTexts Texts = new("frame", "saved", "Exporting frames", "Exporting frames failed",
         "Exporting frames finished with errors", "Frames exported", "picture");
@@ -73,7 +73,7 @@ internal sealed class FrameSaveController(MainWindowViewModel owner, IExportBar 
         }
         if (owner.View is not { } view)
             return;
-        var dialog = new SaveFramesViewModel(items.Count, await ImageFormatSupport.OfAsync(tools), App.Settings, owner.State.Crop is not null,
+        var dialog = new ExportFramesViewModel(items.Count, await ImageFormatSupport.OfAsync(tools), App.Settings, owner.State.Crop is not null,
             Path.GetDirectoryName(items[0].Path));
         if (await view.AskFrameExportAsync(dialog) is not { } options)
             return;

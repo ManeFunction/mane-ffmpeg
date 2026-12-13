@@ -17,7 +17,7 @@ public sealed record ImageFormatChoice(ImageFormat Format, bool Available)
 /// The Export frames dialog: picture format, quality, size, whether the project's crop applies and the folder the
 /// pictures go to. Its choices are remembered for the next save.
 /// </summary>
-public sealed partial class SaveFramesViewModel : ViewModelBase
+public sealed partial class ExportFramesViewModel : ViewModelBase
 {
     private readonly SettingsStore _settings;
     private ImageFormatSupport _support;
@@ -27,7 +27,7 @@ public sealed partial class SaveFramesViewModel : ViewModelBase
     /// unknown (every format is offered).
     /// </param>
     /// <param name="hasCrop">The project has a crop, which the pictures may take too.</param>
-    public SaveFramesViewModel(int frameCount, ImageFormatSupport? support, SettingsStore settings, bool hasCrop, string? suggestedFolder)
+    public ExportFramesViewModel(int frameCount, ImageFormatSupport? support, SettingsStore settings, bool hasCrop, string? suggestedFolder)
     {
         _settings = settings;
         FrameCount = frameCount;

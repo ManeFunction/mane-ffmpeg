@@ -226,7 +226,7 @@ public static class FrameExport
             OutputPath: i => OutputPathFor(i, options),
             Step: (i, output) => new ExportStep("Saving frame", Arguments(i, options, crop, output),
                 i.FrameDuration > TimeSpan.Zero ? i.FrameDuration : TimeSpan.FromMilliseconds(40), true),
-            ExportMode.Frame, "save-frames", options.OutputFolder, Parallel,
+            ExportMode.Frame, "export-frames", options.OutputFolder, Parallel,
             // ffmpeg ends without an error when the seek lands past the last frame; it just writes nothing.
             Check: output => HasPicture(output) ? null : "ffmpeg found no frame there"),
             tools, session, progress);

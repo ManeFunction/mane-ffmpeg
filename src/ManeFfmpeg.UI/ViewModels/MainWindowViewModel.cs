@@ -26,7 +26,7 @@ public interface IMainWindowView
     /// <summary>Shows the Convert audio dialog; the options confirmed, or null when cancelled.</summary>
     Task<AudioConversionOptions?> AskAudioConversionAsync(ConvertAudioViewModel dialog);
     /// <summary>Shows the Export frames dialog; the options confirmed, or null when cancelled.</summary>
-    Task<FrameExportOptions?> AskFrameExportAsync(SaveFramesViewModel dialog);
+    Task<FrameExportOptions?> AskFrameExportAsync(ExportFramesViewModel dialog);
     ProjectLayout CaptureLayout();
     /// <summary>Shows the presets window, open on the tab of <paramref name="kind"/>.</summary>
     void ShowPresets(PresetKind kind);

@@ -161,7 +161,7 @@ public sealed partial class ExportViewModel : ViewModelBase, IExportBar, IDispos
         _jobs = new()
         {
             [ExportButtonMode.Convert] = new AudioConversionController(owner, this),
-            [ExportButtonMode.Frames] = new FrameSaveController(owner, this),
+            [ExportButtonMode.Frames] = new FrameExportController(owner, this),
         };
         _planTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(400), DispatcherPriority.Background, OnPlanTimer);
         ReloadPresets();

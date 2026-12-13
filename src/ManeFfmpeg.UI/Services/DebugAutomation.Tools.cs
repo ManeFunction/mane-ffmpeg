@@ -42,18 +42,18 @@ internal static partial class DebugAutomation
         window.ToolsButton.Flyout?.Hide();
     }
 
-    private static async Task SaveFramesAsync(MainWindow window, string[] args)
+    private static async Task ExportFramesAsync(MainWindow window, string[] args)
     {
         var run = window.ViewModel.Export.ExportCommand.ExecuteAsync(null);
-        SaveFramesWindow? dialog = null;
+        ExportFramesWindow? dialog = null;
         for (var i = 0; i < 100 && dialog is null; i++)
         {
             await Task.Delay(100);
-            dialog = window.OwnedWindows.OfType<SaveFramesWindow>().FirstOrDefault();
+            dialog = window.OwnedWindows.OfType<ExportFramesWindow>().FirstOrDefault();
         }
-        if (dialog?.DataContext is not SaveFramesViewModel dvm)
+        if (dialog?.DataContext is not ExportFramesViewModel dvm)
         {
-            Console.WriteLine($"[save-frames] no dialog: {window.ViewModel.Export.ExportStatus}");
+            Console.WriteLine($"[export-frames] no dialog: {window.ViewModel.Export.ExportStatus}");
             await run;
             return;
         }
@@ -66,7 +66,7 @@ internal static partial class DebugAutomation
         }
         dvm.SaveCommand.Execute(null);
         await run;
-        Console.WriteLine($"[save-frames] {window.ViewModel.Export.ExportStatus}\n{window.ViewModel.Export.ExportLog}");
+        Console.WriteLine($"[export-frames] {window.ViewModel.Export.ExportStatus}\n{window.ViewModel.Export.ExportLog}");
     }
 
     private static async Task ConvertAudioAsync(MainWindow window, string[] args)
