@@ -27,11 +27,11 @@ public sealed partial class ExportViewModel : ViewModelBase, IExportBar, IDispos
     /// <summary>The running job's progress text, told whether it's paused.</summary>
     private Func<bool, string>? _progressText;
 
-    /// <summary>Convert audio, which runs in this bar in the convert mode.</summary>
-    private readonly AudioConversionController _conversion;
+    /// <summary>The modes whose jobs ask for their own options (Convert audio, Export frames) instead of a preset.</summary>
+    private readonly Dictionary<ExportButtonMode, IExportBarJob> _jobs;
 
-    /// <summary>Export frames, which runs in this bar in the frames mode.</summary>
-    private readonly FrameSaveController _frames;
+    /// <summary>The current mode's job; null for exporting the video or its audio with a preset.</summary>
+    private IExportBarJob? CurrentJob => _jobs.GetValueOrDefault(Mode);
 
     /// <summary>An existing output file the user agreed to replace (in the save dialog or when asked).</summary>
     private string? _confirmedOutputPath;
@@ -92,7 +92,7 @@ public sealed partial class ExportViewModel : ViewModelBase, IExportBar, IDispos
     /// The preset and output path can be changed: not while exporting, and not used for converting audio or saving
     /// frames.
     /// </summary>
-    public bool UsesPresets => IsIdle && !IsConvertMode && !IsFramesMode;
+    public bool UsesPresets => IsIdle && CurrentJob is null;
 
     /// <summary>The Audio tab's files are being converted; the project is read-only meanwhile.</summary>
     [ObservableProperty]
@@ -150,7 +150,7 @@ public sealed partial class ExportViewModel : ViewModelBase, IExportBar, IDispos
 
     private bool CanPauseExport => IsExporting && !IsExportPaused;
 
-    public string OutputDisplay => IsConvertMode ? "Chosen when converting" : IsFramesMode ? "Chosen when exporting frames" : OutputPath ?? (DefaultOutputPath() is { } p ? $"{p}  (automatic)" : "Choose where to save…");
+    public string OutputDisplay => CurrentJob?.OutputDisplay ?? OutputPath ?? (DefaultOutputPath() is { } p ? $"{p}  (automatic)" : "Choose where to save…");
 
     public string OutputExtensionHint => SelectedPreset is { Extension.Length: > 0 } p ? $".{p.Extension}"
         : IsAudioMode ? "by audio codec" : "same as source";
@@ -158,8 +158,11 @@ public sealed partial class ExportViewModel : ViewModelBase, IExportBar, IDispos
     public ExportViewModel(MainWindowViewModel owner)
     {
         _owner = owner;
-        _conversion = new AudioConversionController(owner, this);
-        _frames = new FrameSaveController(owner, this);
+        _jobs = new()
+        {
+            [ExportButtonMode.Convert] = new AudioConversionController(owner, this),
+            [ExportButtonMode.Frames] = new FrameSaveController(owner, this),
+        };
         _planTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(400), DispatcherPriority.Background, OnPlanTimer);
         ReloadPresets();
         Mode = _app.Settings.Current.ExportButton;
@@ -252,15 +255,11 @@ public sealed partial class ExportViewModel : ViewModelBase, IExportBar, IDispos
         ExportStatus = null;
         CanReveal = false;
         ExportLog = null;
-        if (oldValue == ExportButtonMode.Convert)
+        if (oldValue != newValue)
         {
-            foreach (var file in _owner.AudioFiles)
-                file.ClearConversion();
+            _jobs.GetValueOrDefault(oldValue)?.Left();
+            _jobs.GetValueOrDefault(newValue)?.Entered();
         }
-        if ((oldValue == ExportButtonMode.Convert) != (newValue == ExportButtonMode.Convert))
-            _owner.OnConvertModeChanged(newValue == ExportButtonMode.Convert);
-        if ((oldValue == ExportButtonMode.Frames) != (newValue == ExportButtonMode.Frames))
-            _owner.OnFramesModeChanged();
         InvalidatePlanPreview();
     }
 
@@ -370,14 +369,9 @@ public sealed partial class ExportViewModel : ViewModelBase, IExportBar, IDispos
             CommandPreview = _app.ToolsError;
             return;
         }
-        if (IsConvertMode)
+        if (CurrentJob is { } job)
         {
-            CommandPreview = _conversion.CommandPreview(tools);
-            return;
-        }
-        if (IsFramesMode)
-        {
-            CommandPreview = _frames.CommandPreview(tools);
+            CommandPreview = job.CommandPreview(tools);
             return;
         }
         try
@@ -448,14 +442,9 @@ public sealed partial class ExportViewModel : ViewModelBase, IExportBar, IDispos
             ShowResult(_app.ToolsError ?? "ffmpeg not found", failed: true);
             return;
         }
-        if (IsConvertMode)
+        if (CurrentJob is { } job)
         {
-            await _conversion.RunAsync(tools);
-            return;
-        }
-        if (IsFramesMode)
-        {
-            await _frames.RunAsync(tools);
+            await job.RunAsync(tools);
             return;
         }
         var output = OutputPath ?? DefaultOutputPath();
