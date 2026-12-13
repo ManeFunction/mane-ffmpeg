@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [3.1.0] - 2026-12-13
+
+New Export frames mode to save marked frames as pictures, and an easy way to install an ffmpeg that writes WebP and JPEG XL.
+
 ### Added
 - **Export frames**: a fourth, orange mode of the export button that saves frames of the video as pictures. In this
   mode, M (or *Mark frame* on the timeline's toolbar) marks the frame at the playhead with an orange pin
