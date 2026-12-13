@@ -235,11 +235,4 @@ public static class AudioConversion
             Step: (i, output) => new ExportStep("Converting", Arguments(i, options, output), i.Duration, true),
             ExportMode.AudioEncode, "convert-audio", options.OutputFolder, Math.Clamp(options.Parallel, 1, MaxParallel)),
             tools, session, progress);
-
-    /// <summary>The audio encoders <paramref name="tools"/>' ffmpeg has; empty when it can't be asked.</summary>
-    public static Task<IReadOnlySet<string>> AudioEncodersAsync(FfmpegTools tools) => FfmpegEncoders.OfTypeAsync(tools, 'A');
-
-    /// <summary>The audio encoders in <c>ffmpeg -encoders</c>' output (" A....D libmp3lame  …").</summary>
-    internal static IReadOnlySet<string> ParseAudioEncoders(string text) =>
-        FfmpegEncoders.Parse(text).Where(e => e.Value == 'A').Select(e => e.Key).ToHashSet(StringComparer.Ordinal);
 }
