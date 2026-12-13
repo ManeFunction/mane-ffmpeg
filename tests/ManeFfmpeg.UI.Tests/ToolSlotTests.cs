@@ -9,6 +9,8 @@ public class ToolSlotTests
     [InlineData(ToolKind.ConvertAudio, ToolKind.DesyncRepair)]
     [InlineData(ToolKind.ClippingCheck, ToolKind.DesyncRepair)]
     [InlineData(ToolKind.ConvertAudio, ToolKind.ClippingCheck)]
+    [InlineData(ToolKind.ExportFrames, ToolKind.ConvertAudio)]
+    [InlineData(ToolKind.DesyncRepair, ToolKind.ExportFrames)]
     public void A_second_tool_cant_start_while_one_runs(ToolKind first, ToolKind second)
     {
         var slot = new ToolSlot();

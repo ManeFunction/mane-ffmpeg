@@ -15,7 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   or BMP; formats your ffmpeg can't write are greyed out), quality, size (original, half, quarter, or at most 3840,
   2560, 1920, 1280 or 640 px wide), cropping like the exported video, and the folder. Each picture is exactly the frame
   the preview showed, with square pixels, named after its video and its time in it (`holiday_00-01-23.456.png`);
-  existing files are never replaced.
+  existing files are never replaced. The project is read-only while frames are exported, as it is while a tool runs.
 - **ffmpeg with WebP and JPEG XL**: the Export frames dialog's *Install…* button (shown for a format your ffmpeg can't
   write) and Settings' *Upgrade…* button install an ffmpeg that writes both. On macOS that's Homebrew's `ffmpeg-full`,
   installed next to the standard ffmpeg; it's ready-made on Apple Silicon and built from source on Intel Macs, which can

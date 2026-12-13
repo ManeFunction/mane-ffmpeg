@@ -1,7 +1,8 @@
 namespace ManeFfmpeg.UI.ViewModels;
 
 /// <summary>
-/// The one long job that may work on a project at a time (the clipping check, the de-sync repair, Convert audio). The
+/// The one long job that may work on a project at a time (the clipping check, the de-sync repair, Convert audio, Export
+/// frames). The
 /// project is read-only while one runs; a second can't start until the first one ends.
 /// </summary>
 public sealed class ToolSlot
@@ -48,6 +49,7 @@ public enum ToolKind
     ClippingCheck,
     DesyncRepair,
     ConvertAudio,
+    ExportFrames,
 }
 
 /// <summary>A job holding the <see cref="ToolSlot"/>: its progress and its cancellation.</summary>
@@ -92,6 +94,7 @@ public sealed class RunningTool : IDisposable
     {
         ToolKind.ClippingCheck => "The timeline is read-only while clipping is checked; cancel the check in Tools to edit.",
         ToolKind.DesyncRepair => "The timeline is read-only while de-sync is repaired; cancel the repair in Tools to edit.",
+        ToolKind.ExportFrames => "The project is read-only while frames are exported; cancel the export to edit.",
         _ => "The project is read-only while audio files are converted; cancel the conversion to edit.",
     };
 
@@ -100,6 +103,7 @@ public sealed class RunningTool : IDisposable
     {
         ToolKind.ClippingCheck => "Clipping is being checked; wait for it or cancel it in Tools first.",
         ToolKind.DesyncRepair => "De-sync is being repaired; wait for it or cancel it in Tools first.",
+        ToolKind.ExportFrames => "Frames are being exported; wait for them or cancel the export first.",
         _ => "Audio files are being converted; wait for them or cancel the conversion first.",
     };
 

@@ -4,7 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 namespace ManeFfmpeg.UI.ViewModels;
 
 /// <summary>
-/// The timeline is read-only while a tool (the clipping check, the de-sync repair or Convert audio) holds
+/// The timeline is read-only while a tool (the clipping check, the de-sync repair, Convert audio or Export frames) holds
 /// <see cref="ToolSlot"/>: the project can't be edited (no commits, undo or redo, no dragging on the timeline), but it can
 /// still be played, seeked, zoomed and selected, and the Selection panel shows the selected clips' settings.
 /// </summary>

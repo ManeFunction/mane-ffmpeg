@@ -6,8 +6,8 @@ namespace ManeFfmpeg.UI.ViewModels;
 
 /// <summary>
 /// Export frames, the export button's orange mode: saves every frame marked on the timeline as a picture, in the format,
-/// size and folder the Export frames dialog asks for. The frames are taken as they were when saving started, so the
-/// project stays editable meanwhile.
+/// size and folder the Export frames dialog asks for. The project is read-only meanwhile (it holds the
+/// <see cref="ToolSlot"/>).
 /// </summary>
 internal sealed class FrameExportController(MainWindowViewModel owner, IExportBar bar) : BatchBarJob(bar)
 {
@@ -84,6 +84,13 @@ internal sealed class FrameExportController(MainWindowViewModel owner, IExportBa
             return;
         }
         tools = current;
+        // The project is read-only while frames are saved, so no other tool may be working on it.
+        using var tool = owner.ToolSlot.TryStart(ToolKind.ExportFrames);
+        if (tool is null)
+        {
+            Bar.ShowResult(owner.ToolSlot.Current!.BusyMessage, failed: true);
+            return;
+        }
 
         var count = items.Count;
         var crop = owner.State.Crop;
