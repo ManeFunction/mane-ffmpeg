@@ -43,8 +43,11 @@ public sealed class TimelineControl : Control
     private static readonly IBrush StaleClipMarkBrush = new SolidColorBrush(Color.FromArgb(50, 255, 40, 40));
     private static readonly IBrush StaleClipMarkRulerBrush = new SolidColorBrush(Color.FromArgb(110, 255, 48, 48));
     private static readonly IPen PlayheadPen = new Pen(new SolidColorBrush(Color.Parse("#FF5252")), 1.5);
-    // Frame marks (Export frames), in the export button's orange.
-    private static readonly Color FrameMarkColor = Color.Parse("#F28C28");
+    // Frame marks (Export frames), in the export button's orange (App.axaml's ExportFramesBrush).
+    private static readonly Color FrameMarkColor =
+        Application.Current?.TryGetResource("ExportFramesBrush", null, out var brush) == true && brush is ISolidColorBrush orange
+            ? orange.Color
+            : Colors.Orange;
     private static readonly IBrush FrameMarkBrush = new SolidColorBrush(FrameMarkColor);
     private static readonly IPen FrameMarkPen = new Pen(FrameMarkBrush, 2);
     private static readonly IPen FrameMarkLinePen = new Pen(new SolidColorBrush(FrameMarkColor, 0.8), 1);
