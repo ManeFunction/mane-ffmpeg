@@ -48,6 +48,33 @@ public sealed partial class SetupFfmpegBuild(FfmpegBuild build) : ObservableObje
     public partial bool IsSelected { get; set; }
 }
 
+/// <summary>What the install dialog is for, and so what it says and shows.</summary>
+/// <param name="ShowComponents">The components are listed to pick from.</param>
+/// <param name="ShowAskAtStartup">The "ask at startup" choice is shown.</param>
+/// <param name="ChooseBuild">The ffmpeg builds are listed to choose from (where there's more than one).</param>
+/// <param name="ShowBuildNote">The one build offered is described, as there's no choice to describe it in.</param>
+/// <param name="Offers">The ffmpeg builds offered.</param>
+public sealed record SetupPurpose(
+    string Title,
+    string Introduction,
+    bool ShowComponents,
+    bool ShowAskAtStartup,
+    bool ChooseBuild,
+    bool ShowBuildNote,
+    Func<FfmpegBuild, bool> Offers)
+{
+    /// <summary>Installing what's missing (ffmpeg, libmpv), at startup or from Settings.</summary>
+    public static SetupPurpose MissingComponents(IToolInstaller installer) =>
+        new("Install missing components", installer.Introduction, ShowComponents: true, ShowAskAtStartup: true, ChooseBuild: true,
+            ShowBuildNote: false, _ => true);
+
+    /// <summary>Replacing an ffmpeg without libwebp or libjxl with one that has both.</summary>
+    public static SetupPurpose ImageFormats(IToolInstaller installer) =>
+        new("Install ffmpeg with WebP and JPEG XL",
+            $"Your ffmpeg can't write WebP or JPEG XL pictures. {installer.ManagerName} can install an ffmpeg that writes both.",
+            ShowComponents: false, ShowAskAtStartup: false, ChooseBuild: false, ShowBuildNote: true, b => b.WritesAllImageFormats);
+}
+
 /// <summary>
 /// Installs missing components (ffmpeg, libmpv) with the platform's package manager (<see cref="IToolInstaller"/>:
 /// Homebrew on macOS, winget on Windows), and the package manager itself first when it's missing. The install runs here
@@ -63,21 +90,19 @@ public sealed partial class SetupViewModel : ViewModelBase, IDisposable
     private readonly Queue<string> _log = new();
     private CancellationTokenSource? _cts;
     private string? _manager;
-    private readonly bool _forImageFormats;
+    private readonly SetupPurpose _purpose;
 
     /// <param name="components">What to offer; <see cref="MissingComponents"/> by default.</param>
     /// <param name="installer">The package manager; the platform's by default. Tests and debug automation replace it.</param>
     /// <param name="workDirectory">Where the package manager's installer keeps its files.</param>
-    /// <param name="forImageFormats">
-    /// Installs an ffmpeg that writes WebP and JPEG XL pictures, in place of one that can't (see <see cref="ForImageFormats"/>).
-    /// </param>
+    /// <param name="purpose">What the dialog is for; installing what's missing by default (see <see cref="ForImageFormats"/>).</param>
     public SetupViewModel(IEnumerable<SetupComponent>? components = null, IToolInstaller? installer = null, string? workDirectory = null,
-        bool forImageFormats = false)
+        SetupPurpose? purpose = null)
     {
         _installer = installer ?? Platform.Current.ToolInstaller
             ?? throw new PlatformNotSupportedException("The app doesn't install tools on this system.");
         _workDirectory = workDirectory ?? Path.Combine(AppPaths.TempDirectory, "setup");
-        _forImageFormats = forImageFormats;
+        _purpose = purpose ?? SetupPurpose.MissingComponents(_installer);
         Components = [.. components ?? MissingComponents(_installer)];
         foreach (var component in Components)
             component.PropertyChanged += (_, e) =>
@@ -85,7 +110,7 @@ public sealed partial class SetupViewModel : ViewModelBase, IDisposable
                 if (e.PropertyName == nameof(SetupComponent.IsSelected))
                     OnSelectionChanged();
             };
-        FfmpegBuilds = [.. _installer.FfmpegBuilds.Where(b => !forImageFormats || b.WritesAllImageFormats).Select(b => new SetupFfmpegBuild(b))];
+        FfmpegBuilds = [.. _installer.FfmpegBuilds.Where(_purpose.Offers).Select(b => new SetupFfmpegBuild(b))];
         foreach (var build in FfmpegBuilds)
             build.PropertyChanged += (_, e) =>
             {
@@ -107,7 +132,7 @@ public sealed partial class SetupViewModel : ViewModelBase, IDisposable
         var build = installer.FfmpegBuilds.FirstOrDefault(b => b.WritesAllImageFormats)
             ?? throw new PlatformNotSupportedException($"{installer.ManagerName} has no ffmpeg with WebP and JPEG XL.");
         return new SetupViewModel([new SetupComponent("ffmpeg", build.Package, "Reads, analyzes and exports your videos.")], installer,
-            workDirectory, forImageFormats: true);
+            workDirectory, SetupPurpose.ImageFormats(installer));
     }
 
     /// <summary>Whether <see cref="ForImageFormats"/> can install an ffmpeg that writes WebP and JPEG XL here.</summary>
@@ -137,24 +162,22 @@ public sealed partial class SetupViewModel : ViewModelBase, IDisposable
 
     public string ManagerName => _installer.ManagerName;
 
-    public string Title => _forImageFormats ? "Install ffmpeg with WebP and JPEG XL" : "Install missing components";
+    public string Title => _purpose.Title;
 
-    public string Introduction => _forImageFormats
-        ? $"Your ffmpeg can't write WebP or JPEG XL pictures. {_installer.ManagerName} can install an ffmpeg that writes both."
-        : _installer.Introduction;
+    public string Introduction => _purpose.Introduction;
 
     /// <summary>The ffmpeg builds to choose from (more than one only where they differ, as on macOS).</summary>
     public IReadOnlyList<SetupFfmpegBuild> FfmpegBuilds { get; }
 
     /// <summary>The builds are listed to choose from: ffmpeg is offered and there's a choice.</summary>
-    public bool ShowBuilds => !_forImageFormats && FfmpegBuilds.Count > 1 && FfmpegComponent is not null;
+    public bool ShowBuilds => _purpose.ChooseBuild && FfmpegBuilds.Count > 1 && FfmpegComponent is not null;
 
     /// <summary>What the one build offered does and costs, when there's no choice to show it in.</summary>
-    public string? BuildNote => _forImageFormats ? SelectedBuild?.Description : null;
+    public string? BuildNote => _purpose.ShowBuildNote ? SelectedBuild?.Description : null;
 
-    public bool ShowComponents => !_forImageFormats;
+    public bool ShowComponents => _purpose.ShowComponents;
 
-    public bool ShowAskAtStartup => !_forImageFormats;
+    public bool ShowAskAtStartup => _purpose.ShowAskAtStartup;
 
     private SetupComponent? FfmpegComponent => Components.FirstOrDefault(c => c.Name == "ffmpeg");
 
