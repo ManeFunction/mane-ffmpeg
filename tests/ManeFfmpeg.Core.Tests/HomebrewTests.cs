@@ -133,7 +133,7 @@ public class HomebrewTests
     public void Keg_only_ffmpeg_full_is_looked_for_before_the_linked_ffmpeg()
     {
         var candidates = new HomebrewInstaller(() => null, appleSilicon: true).InstalledFfmpegCandidates("/opt/homebrew/bin/brew");
-        Assert.Equal(["/opt/homebrew/opt/ffmpeg-full/bin/ffmpeg", "/opt/homebrew/bin/ffmpeg"], candidates);
+        Assert.Equal(["/opt/homebrew/opt/ffmpeg-full/bin/ffmpeg", "/opt/homebrew/bin/ffmpeg"], candidates.Select(c => c.Slashes()));
     }
 
     [Fact]

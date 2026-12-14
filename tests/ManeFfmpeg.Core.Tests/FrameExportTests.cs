@@ -180,10 +180,12 @@ public class FrameExportTests(FfmpegFixture media) : IClassFixture<FfmpegFixture
     [Fact]
     public void A_saved_choice_comes_back_as_the_same_options()
     {
-        var options = Options("webp", "half", crop: false, folder: "/pics", quality: 0);
+        // Fully qualified on every system: "/pics" alone is not on Windows, where it lacks a drive.
+        var pics = Path.GetFullPath("/pics");
+        var options = Options("webp", "half", crop: false, folder: pics, quality: 0);
         Assert.Equal(options, FrameExport.FromChoice(FrameExport.ToChoice(options)));
-        Assert.Null(FrameExport.FromChoice(new FrameExportChoice { FormatId = "gif", OutputFolder = "/pics" }));
-        Assert.Equal(FrameExport.Sizes[0], FrameExport.FromChoice(new FrameExportChoice { FormatId = "png", SizeId = "gone", OutputFolder = "/pics" })!.Size);
+        Assert.Null(FrameExport.FromChoice(new FrameExportChoice { FormatId = "gif", OutputFolder = pics }));
+        Assert.Equal(FrameExport.Sizes[0], FrameExport.FromChoice(new FrameExportChoice { FormatId = "png", SizeId = "gone", OutputFolder = pics })!.Size);
     }
 
     /// <summary>
