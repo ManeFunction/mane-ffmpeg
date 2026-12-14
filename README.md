@@ -2,7 +2,7 @@
 
 A small macOS/Linux/Windows video editor and audio converter on top of your system **ffmpeg**. Load one or more videos, cut and reorder them on a timeline, nudge a clip's audio to fix desync, preview the result, and export it with your own ffmpeg presets. Every ffmpeg and ffprobe call goes through [CliWrap](https://github.com/Tyrrrz/CliWrap). The preview runs on **libmpv**.
 
-Can also extract audio from video files and convert audio tracks in batches.
+Can also extract single frames as pictures, audio from video files and convert audio tracks in batches.
 
 Built with C#, .NET 10 and Avalonia 12.
 
