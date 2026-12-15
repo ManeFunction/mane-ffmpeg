@@ -66,6 +66,11 @@ Built with C#, .NET 10 and Avalonia 12.
     own), so removing and adding them again rearranges them. Each is an Automator workflow in `~/Library/Services`
     that starts the app; it always runs the preset as it is now, follows renames (keeping its place) and is removed
     with the preset.
+  - **Right-click menu (Linux):** *Add to right-click menu* does the same in Linux file managers. Each one installed
+    gets its own item: Files (Nautilus) and Caja under *Scripts → Mane FFmpeg*, Dolphin under *Mane FFmpeg*, Nemo at
+    the menu's top level. Dolphin and Nemo show it for videos only; Files and Caja show scripts for any file, and a
+    file without video is refused. The items are small files in `~/.local/share/nautilus/scripts/Mane FFmpeg`,
+    `~/.config/caja/scripts/Mane FFmpeg`, `~/.local/share/kio/servicemenus` and `~/.local/share/nemo/actions`.
 - **Export frames**
   - The export button's orange mode (in the ▾ next to it). Move the playhead to a frame and press M (or
     *Mark frame*) to mark it; the marks show as orange pins on the ruler. M on a marked frame unmarks it, a click on a

@@ -312,7 +312,7 @@ internal static partial class DebugAutomation
                         break;
                     case "quick-action":
                     {
-                        // quick-action <preset id>: adds or removes the preset's Finder Quick Action, as its button does
+                        // quick-action <preset id>: adds or removes the preset's Quick Action (Finder, or the Linux file managers' menus), as its button does
                         var presetsVm = new PresetsViewModel();
                         if (presetsVm.Presets.All(p => p.Id != arg))
                             presetsVm.KindIndex = 1;

@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Linux: *Add to right-click menu* in the presets window puts a preset in the right-click menu of Files (Nautilus),
+  Dolphin, Nemo and Caja, like Finder's Quick Actions on macOS. Select videos, right-click, and choose the preset
+  (under *Scripts → Mane FFmpeg* in Files and Caja, *Mane FFmpeg* in Dolphin) to convert them all next to the
+  originals. The button only shows when one of these file managers is installed.
+
+### Changed
+- The conversion window started from a Quick Action says *Show in folder*, like the main window, instead of
+  *Show in Finder*.
+
 ## [3.1.1] - 2026-12-15
 
 ### Fixed

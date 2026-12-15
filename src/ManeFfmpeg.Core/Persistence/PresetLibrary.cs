@@ -8,7 +8,7 @@ namespace ManeFfmpeg.Core.Persistence;
 /// The workflow runs whatever the preset is when it's chosen, so only a new name needs it rewritten. A Quick Action
 /// that can't be changed is logged, and doesn't stop the preset's change.
 /// </summary>
-/// <param name="quickActions">Finder's Quick Actions, or null where the platform has none.</param>
+/// <param name="quickActions">The file manager's menu of presets, or null where the platform has none.</param>
 public sealed class PresetLibrary(PresetStore store, IQuickActions? quickActions)
 {
     public PresetStore Store => store;

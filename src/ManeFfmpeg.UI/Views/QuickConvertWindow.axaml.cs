@@ -3,7 +3,7 @@ using ManeFfmpeg.UI.ViewModels;
 
 namespace ManeFfmpeg.UI.Views;
 
-/// <summary>The progress window of a Finder Quick Action (see <see cref="QuickConvertViewModel"/>).</summary>
+/// <summary>The progress window of a Quick Action (Finder, or a Linux file manager's right-click menu) (see <see cref="QuickConvertViewModel"/>).</summary>
 public partial class QuickConvertWindow : Window
 {
     public QuickConvertWindow()

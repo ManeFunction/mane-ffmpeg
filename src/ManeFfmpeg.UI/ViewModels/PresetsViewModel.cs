@@ -14,6 +14,7 @@ public sealed partial class PresetsViewModel : ViewModelBase
 {
     private readonly AppServices _app = AppServices.Instance;
     private readonly PresetLibrary _library;
+    private readonly IQuickActions? _quickActions;
     private bool _loading;
     private bool _reloading;
 
@@ -24,26 +25,29 @@ public sealed partial class PresetsViewModel : ViewModelBase
     {
     }
 
-    /// <param name="quickActions">Finder's Quick Actions, or null where the platform has none (the button is hidden).</param>
+    /// <param name="quickActions">The file manager's menu of presets, or null where the platform has none (the button is hidden).</param>
     public PresetsViewModel(IQuickActions? quickActions)
     {
+        _quickActions = quickActions;
         _library = new PresetLibrary(_app.Presets, quickActions);
         Reload(null);
     }
 
-    /// <summary>Whether presets can be put in the file manager's context menu (macOS Finder's Quick Actions).</summary>
+    /// <summary>Whether presets can be put in the file manager's context menu (Finder's Quick Actions, Linux file managers).</summary>
     public bool HasQuickActions => _library.HasQuickActions;
 
-    /// <summary>Whether the selected preset is in Finder's Quick Actions.</summary>
+    /// <summary>Whether the selected preset is in the file manager's menu.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(QuickActionText))]
     public partial bool IsQuickAction { get; private set; }
 
-    public string QuickActionText => IsQuickAction ? "Remove from Quick Actions" : "Add to Quick Actions";
+    private string MenuName => _quickActions?.MenuName ?? "Quick Actions";
 
-    public string QuickActionHint => IsAudio
-        ? "Right-click videos in Finder → Quick Actions → this preset's name saves their audio with it, next to each video."
-        : "Right-click videos in Finder → Quick Actions → this preset's name converts each whole video with it, next to the original.";
+    public string QuickActionText => IsQuickAction ? $"Remove from {MenuName}" : $"Add to {MenuName}";
+
+    public string QuickActionHint => _quickActions is null ? "" : IsAudio
+        ? $"{_quickActions.HowToUse} saves their audio with it, next to each video."
+        : $"{_quickActions.HowToUse} converts each whole video with it, next to the original.";
 
     /// <summary>The presets of the open tab.</summary>
     public ObservableCollection<Preset> Presets { get; } = [];
