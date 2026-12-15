@@ -10,8 +10,8 @@ namespace ManeFfmpeg.UI.Services;
 
 /// <summary>
 /// A modal question drawn inside a window: a card over a dimmed backdrop that takes the window's clicks, with
-/// Tab kept among the card's buttons. Used where a separate dialog window can't keep focus
-/// (see <c>Dialogs.ShowsInsideOwner</c>).
+/// Tab kept among the card's buttons and the window's shortcuts switched off. Used where a separate dialog window can't
+/// keep focus (see <c>Dialogs.ShowsInsideOwner</c>).
 /// </summary>
 internal sealed class InWindowQuestion
 {
@@ -23,6 +23,7 @@ internal sealed class InWindowQuestion
     private readonly OverlayLayer _layer;
     private readonly Panel _host;
     private readonly TaskCompletionSource _completion = new();
+    private List<KeyBinding> _ownerKeyBindings = [];
 
     /// <summary>Finishes when the question has closed.</summary>
     public Task Completion => _completion.Task;
@@ -48,9 +49,13 @@ internal sealed class InWindowQuestion
         KeyboardNavigation.SetTabNavigation(_host, KeyboardNavigationMode.Cycle);
     }
 
+    /// <summary>True while <paramref name="owner"/> shows a question: its own shortcuts must wait for the answer.</summary>
+    public static bool IsOpenOver(Window owner) => Open.Contains(owner);
+
     /// <summary>
     /// Shows <paramref name="content"/> as a question over <paramref name="owner"/> and focuses
-    /// <paramref name="focus"/>. False when the window already shows a question, or has no overlay layer.
+    /// <paramref name="focus"/>. False when the window already shows a question, or has no overlay layer yet
+    /// (it hasn't been shown).
     /// </summary>
     public static bool TryStart(Window owner, Control content, Control? focus, out InWindowQuestion question)
     {
@@ -71,6 +76,9 @@ internal sealed class InWindowQuestion
         // Tunnel, so Esc cancels the question before the window's own Esc handler sees it (that one closes the window).
         _owner.AddHandler(InputElement.KeyDownEvent, OnOwnerKeyDown, RoutingStrategies.Tunnel);
         _owner.Closing += OnOwnerClosing;
+        // Menu shortcuts (Ctrl+S, Ctrl+Z…) would act on the window behind the question; they come back on close.
+        _ownerKeyBindings = [.. _owner.KeyBindings];
+        _owner.KeyBindings.Clear();
         focus?.Focus(NavigationMethod.Tab);
     }
 
@@ -80,6 +88,7 @@ internal sealed class InWindowQuestion
         if (_completion.Task.IsCompleted)
             return;
         _owner.Closing -= OnOwnerClosing;
+        _owner.KeyBindings.AddRange(_ownerKeyBindings);
         _owner.RemoveHandler(InputElement.KeyDownEvent, OnOwnerKeyDown);
         _layer.PropertyChanged -= OnLayerPropertyChanged;
         _layer.Children.Remove(_host);

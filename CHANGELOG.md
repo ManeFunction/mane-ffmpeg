@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [3.1.1] - 2026-12-15
+
+### Fixed
+- Linux: every question and message box (*Save changes?* when closing a project, *An export is still running*,
+  removing a file, About, errors) now appears inside the window that asks it, as the presets and setup windows' questions
+  already did. On Hyprland, *Save changes?* in a window of its own could pull the cursor to its center and lose focus
+  when the cursor touched the main window. While a question is open, the window's shortcuts (Space, Delete, Ctrl+S,
+  Ctrl+Z…) wait for the answer.
+
 ## [3.1.0] - 2026-12-13
 
 New Export frames mode to save marked frames as pictures, and an easy way to install an ffmpeg that writes WebP and JPEG XL.

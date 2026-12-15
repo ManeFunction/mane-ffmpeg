@@ -65,14 +65,18 @@ public static class Dialogs
             content.Children.Add(extra);
         content.Children.Add(buttonRow);
 
-        if (ShowsInsideOwner(owner))
+        if (ShowsInsideOwner)
         {
             // A second question over the same window would stack; treat it as cancelled.
-            if (!InWindowQuestion.TryStart(owner, content, buttonRow.Children.OfType<Button>().FirstOrDefault(), out var question))
+            if (InWindowQuestion.IsOpenOver(owner))
                 return -1;
-            close = question.Close;
-            await question.Completion;
-            return result;
+            // A window that isn't on screen yet has nowhere to draw the question: it gets a dialog window instead.
+            if (InWindowQuestion.TryStart(owner, content, buttonRow.Children.OfType<Button>().FirstOrDefault(), out var question))
+            {
+                close = question.Close;
+                await question.Completion;
+                return result;
+            }
         }
 
         var dialog = new Window
@@ -93,17 +97,18 @@ public static class Dialogs
     }
 
     /// <summary>
-    /// On Linux, a question asked by a window that is itself a dialog (the presets window, setup) is shown inside
-    /// that window instead of in a window of its own.
+    /// On Linux, a question is shown inside the window that asks it instead of in a window of its own.
     /// </summary>
     /// <remarks>
-    /// A dialog over a dialog can't hold focus on Hyprland with <c>input:follow_mouse = 1</c>: touching the blocked
-    /// owner with the cursor focuses it, Avalonia asks the window manager to activate the question instead, and
-    /// Hyprland answers by focusing it and warping the cursor to its center. The cursor gets stuck in the middle of the
-    /// question, and if it slips out, focus stays on the owner and the question's buttons stop reacting. With no second
-    /// window there is nothing for the window manager to move focus between.
+    /// A small question window can't hold focus on Hyprland with <c>input:follow_mouse = 1</c>, even marked modal
+    /// (<see cref="ModalDialog"/>): touching the blocked owner with the cursor focuses it, Avalonia asks the window
+    /// manager to activate the question instead, and Hyprland answers by focusing it and warping the cursor to its
+    /// center. The cursor gets stuck in the middle of the question, and if it slips out, focus stays on the owner and
+    /// the question's buttons stop reacting. It showed first over dialogs (presets, setup), then over the main window
+    /// with "Save changes?" on close. With no second window there is nothing for the window manager to move focus
+    /// between.
     /// </remarks>
-    private static bool ShowsInsideOwner(Window owner) => OperatingSystem.IsLinux() && owner.Owner is not null;
+    private static bool ShowsInsideOwner => OperatingSystem.IsLinux();
 
     public static Task InfoAsync(Window owner, string title, string message) => AskAsync(owner, title, message, "OK");
 

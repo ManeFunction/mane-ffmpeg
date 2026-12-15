@@ -218,6 +218,9 @@ public partial class MainWindow : Window, IMainWindowView
 
     private void OnWindowKeyDown(object? sender, KeyEventArgs e)
     {
+        // A question shown inside the window waits for its answer; nothing behind it reacts.
+        if (InWindowQuestion.IsOpenOver(this))
+            return;
         // Single-key shortcuts must not fire while typing.
         if (TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is TextBox or NumericUpDown or ComboBox)
             return;
