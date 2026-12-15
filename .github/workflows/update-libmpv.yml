@@ -1,0 +1,58 @@
+name: Update libmpv
+
+# Run by hand (Actions > Update libmpv > Run workflow) when the pinned libmpv build has expired upstream and the
+# Windows CI job or release fails with a 404 on it. Runs scripts/update-libmpv.sh and opens a pull request with the new
+# pin. Never runs on its own.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "mpv-winbuild release tag, e.g. 2026-12-15-412645e6e2 (empty: the newest)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # pushes the update branch
+      pull-requests: write # opens the pull request
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The tag goes through env, never into the script text; update-libmpv.sh checks its format.
+      - name: Update the pin
+        env:
+          TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/update-libmpv.sh ${TAG:+"$TAG"}
+
+      # A pull request opened with the workflow's token doesn't start CI: close and reopen it to run the tests.
+      # Needs Settings > Actions > General > "Allow GitHub Actions to create and approve pull requests".
+      - name: Open a pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet; then
+            echo "The pin is already current; nothing to do."
+            exit 0
+          fi
+          tag="$(sed -n 's|^LIBMPV_BASE_URL=.*/download/\([^/}]*\)}"$|\1|p' scripts/package-windows.sh)"
+          branch="update-libmpv-$tag"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git commit -am "ci: update pinned libmpv build to $tag"
+          git push --force origin "$branch"
+          if gh pr view "$branch" --json url --jq .url 2>/dev/null; then
+            echo "A pull request for $branch is already open."
+            exit 0
+          fi
+          gh pr create --base "${GITHUB_REF_NAME}" --head "$branch" \
+            --title "ci: update pinned libmpv build to $tag" \
+            --body "The pinned libmpv build in \`scripts/package-windows.sh\` now points at [$tag](https://github.com/zhongfly/mpv-winbuild/releases/tag/$tag); both archives were downloaded, checked for libmpv-2.dll and hashed. Close and reopen this pull request to run CI on it." \
+            || echo "::warning::Pushed $branch, but couldn't open a pull request (is 'Allow GitHub Actions to create and approve pull requests' on?). Open it by hand."
