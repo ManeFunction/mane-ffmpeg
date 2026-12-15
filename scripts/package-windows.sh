@@ -7,13 +7,14 @@
 set -euo pipefail
 
 # The bundled libmpv: zhongfly's LGPL build (mpv and FFmpeg under the LGPL, no GPL parts), pinned by name and SHA-256.
-# Upstream keeps about a month of daily builds, so the files are fetched from LIBMPV_BASE_URL; update all four lines
-# together. Sources: https://github.com/zhongfly/mpv-winbuild (build scripts), https://github.com/mpv-player/mpv.
-LIBMPV_BASE_URL="${LIBMPV_BASE_URL:-https://github.com/zhongfly/mpv-winbuild/releases/download/2026-11-15-bb4823e5f0}"
-LIBMPV_X64="mpv-dev-lgpl-x86_64-20261115-git-bb4823e5f0.7z"
-LIBMPV_X64_SHA256="e97e8d95c8c6cc4c9f98b87809d51f794dc0260174a3ab8187ae4881075238e1"
-LIBMPV_ARM64="mpv-dev-lgpl-aarch64-20261115-git-bb4823e5f0.7z"
-LIBMPV_ARM64_SHA256="a2760187fb99ca9d760a42329336a9f894e4dec783f731def04154ca8aaf8744"
+# Upstream keeps about a month of daily builds, so a pin expires (404): run scripts/update-libmpv.sh, or the
+# "Update libmpv" workflow, to move these lines to a newer build.
+# Sources: https://github.com/zhongfly/mpv-winbuild (build scripts), https://github.com/mpv-player/mpv.
+LIBMPV_BASE_URL="${LIBMPV_BASE_URL:-https://github.com/zhongfly/mpv-winbuild/releases/download/2026-12-15-412645e6e2}"
+LIBMPV_X64="mpv-dev-lgpl-x86_64-20261215-git-412645e6e2.7z"
+LIBMPV_X64_SHA256="2067550c065a74ad79da1b7fe43cfc54eace652b0c52b40cd1d38c4e7f8ea26f"
+LIBMPV_ARM64="mpv-dev-lgpl-aarch64-20261215-git-412645e6e2.7z"
+LIBMPV_ARM64_SHA256="d400963390444169712c2abf3da7a74eb69ec2e2e7174f86e47900f48143d88a"
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # 7zz is current 7-Zip; p7zip's old 7z can't unpack the arm64 archive (its ARM64 filter came later).
