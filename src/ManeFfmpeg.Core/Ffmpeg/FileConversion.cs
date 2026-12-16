@@ -60,18 +60,16 @@ public static class FileConversion
             OutputNaming.Extension(preset, preset.Kind, state, media, path));
 
     /// <summary>
-    /// Converts the files one after another in <paramref name="session"/>, until it's cancelled. A file that fails
-    /// doesn't stop the others.
+    /// Converts the queue's files one after another in <paramref name="session"/>, including ones added meanwhile, until
+    /// it's empty or the session is cancelled. A file that fails doesn't stop the others.
     /// </summary>
-    public static async Task<ConversionReport> ConvertAsync(IReadOnlyList<string> files, Preset preset, FfmpegTools tools,
+    public static async Task<ConversionReport> ConvertAsync(ConversionQueue files, Preset preset, FfmpegTools tools,
         KeyframeService keyframes, ExportSession session, IProgress<ConversionStatus>? status)
     {
         var outputs = new List<string>();
         var failures = new List<string>();
-        for (var i = 0; i < files.Count && !session.IsCancelled; i++)
+        while (!session.IsCancelled && files.Next() is (string file, int index))
         {
-            var file = files[i];
-            var index = i;
             void Report(string? output, string? preparing, ExportProgress? progress) =>
                 status?.Report(new ConversionStatus(index, files.Count, file, output, preparing, progress));
             Report(null, "Preparing…", null);
@@ -96,6 +94,8 @@ public static class FileConversion
                 failures.Add($"{Path.GetFileName(file)}: {ex.Message}");
             }
         }
+        // Cancelled: files handed over from now on are converted elsewhere.
+        files.Close();
         return new ConversionReport(outputs, failures);
     }
 

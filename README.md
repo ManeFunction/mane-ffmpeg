@@ -71,6 +71,10 @@ Built with C#, .NET 10 and Avalonia 12.
     the menu's top level. Dolphin and Nemo show it for videos only; Files and Caja show scripts for any file, and a
     file without video is refused. The items are small files in `~/.local/share/nautilus/scripts/Mane FFmpeg`,
     `~/.config/caja/scripts/Mane FFmpeg`, `~/.local/share/kio/servicemenus` and `~/.local/share/nemo/actions`.
+  - **Right-click menu (Windows):** *Add to right-click menu* puts the preset in Explorer's menu for videos, under
+    *Mane FFmpeg* (on Windows 11 under *Show more options* first). Explorer starts the app once per selected file; the
+    copies gather in one window, which converts them all. The items are registry keys under
+    `HKEY_CURRENT_USER\Software\Classes\SystemFileAssociations\video\shell\ManeFfmpeg`, in the order they were added.
 - **Export frames**
   - The export button's orange mode (in the ▾ next to it). Move the playhead to a frame and press M (or
     *Mark frame*) to mark it; the marks show as orange pins on the ruler. M on a marked frame unmarks it, a click on a

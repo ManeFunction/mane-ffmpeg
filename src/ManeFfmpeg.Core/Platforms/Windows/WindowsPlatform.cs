@@ -149,8 +149,26 @@ public sealed partial class WindowsPlatform : IPlatform
 
     public string? ImageFormatsHint => null;
 
-    // Quick Actions are a Finder feature.
-    public IQuickActions? QuickActions => null;
+    // Quick Actions: a submenu of Explorer's right-click menu for videos.
+
+    private WindowsQuickActions? _quickActions;
+
+    public IQuickActions? QuickActions => _quickActions ??= new WindowsQuickActions(Classes, QuickActionCommand,
+        Platform.RunningExecutable ?? Environment.ProcessPath ?? "");
+
+    /// <summary>
+    /// The quoted program and arguments a menu item runs: this executable, or <c>dotnet ManeFfmpeg.dll</c> for a
+    /// development build.
+    /// </summary>
+    private static string QuickActionCommand(string presetId)
+    {
+        var processPath = Environment.ProcessPath ?? "";
+        var command = new List<string> { processPath };
+        if (Platform.AppExecutable(processPath) is null)
+            command.Add(Path.GetFullPath(Environment.GetCommandLineArgs()[0]));
+        command.AddRange([Ffmpeg.FileConversion.CommandLineFlag, presetId]);
+        return string.Join(" ", command.Select(WindowsQuickActions.Quote));
+    }
 
     // Windows: Avalonia's own move and resize show no torn frame here.
 

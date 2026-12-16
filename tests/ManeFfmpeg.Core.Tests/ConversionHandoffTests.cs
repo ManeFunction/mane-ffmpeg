@@ -1,0 +1,103 @@
+using ManeFfmpeg.Core.Ffmpeg;
+
+namespace ManeFfmpeg.Core.Tests;
+
+/// <summary>Files chosen together are converted in one window, even when each started its own copy of the app.</summary>
+public sealed class ConversionHandoffTests : IDisposable
+{
+    private readonly string _dir = Directory.CreateTempSubdirectory("mane-handoff").FullName;
+
+    public void Dispose() => Directory.Delete(_dir, recursive: true);
+
+    private string NewFile(string name)
+    {
+        var path = Path.Combine(_dir, name);
+        File.WriteAllText(path, "");
+        return path;
+    }
+
+    [Fact]
+    public void The_queue_takes_existing_files_once_until_its_last_one_is_taken()
+    {
+        var a = NewFile("a.mov");
+        var b = NewFile("b.mov");
+        var queue = new ConversionQueue([a, Path.Combine(_dir, "missing.mov"), "", a]);
+        Assert.Equal([a], queue.Files);
+        Assert.Equal((a, 0), queue.Next());
+        Assert.True(queue.Add([b, a]));
+        Assert.Equal(2, queue.Count);
+        Assert.Equal((b, 1), queue.Next());
+        Assert.Null(queue.Next());
+        // Taken to the end: closed, so a late file isn't accepted and then dropped.
+        Assert.False(queue.Add([NewFile("c.mov")]));
+        Assert.Equal(2, queue.Count);
+    }
+
+    [Fact]
+    public void A_closed_queue_refuses_files()
+    {
+        var queue = new ConversionQueue([]);
+        queue.Close();
+        Assert.False(queue.Add([NewFile("a.mov")]));
+        Assert.Null(queue.Next());
+    }
+
+    /// <summary>Runs on a thread of its own (a task waited on can run on the waiting thread).</summary>
+    private static T OnOtherThread<T>(Func<T> work)
+    {
+        var result = default(T)!;
+        var thread = new Thread(() => result = work());
+        thread.Start();
+        thread.Join();
+        return result;
+    }
+
+    [Fact]
+    public void Later_copies_hand_their_files_to_the_first_one()
+    {
+        var presetId = "test-" + Guid.NewGuid().ToString("N");
+        var first = NewFile("first.mov");
+        var queue = new ConversionQueue([first]);
+        // Led and released on this thread: the mutex belongs to a thread.
+        var lead = ConversionHandoff.TryLead(presetId, queue);
+        Assert.NotNull(lead);
+        try
+        {
+            // The others run on their own threads, like other processes.
+            Assert.False(OnOtherThread(() =>
+            {
+                using var other = ConversionHandoff.TryLead(presetId, new ConversionQueue([]));
+                return other is not null;
+            }));
+            var second = NewFile("second one.mov");
+            var third = NewFile("thïrd\nline.mov");
+            var sent = Task.WhenAll(
+                ConversionHandoff.TrySendAsync(presetId, [second], TimeSpan.FromSeconds(10)),
+                ConversionHandoff.TrySendAsync(presetId, [third, first], TimeSpan.FromSeconds(10))).Result;
+            Assert.Equal([true, true], sent);
+            Assert.Equal(3, queue.Count);
+            // The two copies' order is whichever arrived first.
+            Assert.Equal(first, queue.Files[0]);
+            Assert.Equal(new[] { second, third }.Order(), queue.Files.Skip(1).Order());
+
+            // Done: what comes now is refused, and its copy converts it.
+            while (queue.Next() is not null)
+            {
+            }
+            Assert.False(ConversionHandoff.TrySendAsync(presetId, [NewFile("late.mov")], TimeSpan.FromSeconds(10)).Result);
+            Assert.Equal(3, queue.Count);
+            // Another preset has its own leader.
+            Assert.False(ConversionHandoff.TrySendAsync(presetId + "-other", [second], TimeSpan.FromMilliseconds(300)).Result);
+        }
+        finally
+        {
+            lead.Dispose();
+        }
+        // Released: the next copy leads.
+        Assert.True(OnOtherThread(() =>
+        {
+            using var again = ConversionHandoff.TryLead(presetId, new ConversionQueue([]));
+            return again is not null;
+        }));
+    }
+}

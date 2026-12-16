@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   Dolphin, Nemo and Caja, like Finder's Quick Actions on macOS. Select videos, right-click, and choose the preset
   (under *Scripts → Mane FFmpeg* in Files and Caja, *Mane FFmpeg* in Dolphin) to convert them all next to the
   originals. The button only shows when one of these file managers is installed.
+- Windows: *Add to right-click menu* puts a preset in Explorer's right-click menu for videos, in a *Mane FFmpeg*
+  submenu (under *Show more options* on Windows 11). Videos selected together are converted in one window.
+- Copies of the app started for the same preset at about the same time now pass their files to the first one, so one
+  window converts them all instead of one window per file.
 
 ### Changed
 - The conversion window started from a Quick Action says *Show in folder*, like the main window, instead of

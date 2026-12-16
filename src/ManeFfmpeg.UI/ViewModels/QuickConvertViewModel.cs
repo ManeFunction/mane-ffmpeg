@@ -11,15 +11,31 @@ namespace ManeFfmpeg.UI.ViewModels;
 
 /// <summary>
 /// The small window a Quick Action opens: converts the files one after another with the preset, next to themselves,
-/// with one progress bar for all of them. It closes itself when everything worked; failures stay on screen.
+/// with one progress bar for all of them. It closes itself when everything worked; failures stay on screen. Files that
+/// other copies of the app hand over (<see cref="ConversionHandoff"/>) join the queue while it runs.
 /// </summary>
-public sealed partial class QuickConvertViewModel(ConversionRequest request) : ViewModelBase
+public sealed partial class QuickConvertViewModel : ViewModelBase
 {
     private readonly AppServices _app = AppServices.Instance;
+    private readonly string _presetId;
+    private readonly ConversionQueue _queue;
+    private readonly ConversionHandoff? _handoff;
     private ExportSession? _session;
     private bool _cancelled;
     private IReadOnlyList<string> _outputs = [];
     private ConversionStatus? _status;
+
+    public QuickConvertViewModel(ConversionRequest request) : this(request.PresetId, new ConversionQueue(request.Files), null)
+    {
+    }
+
+    /// <param name="handoff">Takes files from other copies of the app until the conversion ends; disposed then.</param>
+    public QuickConvertViewModel(string presetId, ConversionQueue queue, ConversionHandoff? handoff)
+    {
+        _presetId = presetId;
+        _queue = queue;
+        _handoff = handoff;
+    }
 
     /// <summary>Closes the window.</summary>
     public Action? RequestClose { get; set; }
@@ -57,12 +73,11 @@ public sealed partial class QuickConvertViewModel(ConversionRequest request) : V
 
     public async Task RunAsync()
     {
-        var files = request.Files.Select(Path.GetFullPath).Where(File.Exists).ToList();
-        AppLog.Write($"Quick Action: preset {request.PresetId}, {files.Count} file(s)");
+        AppLog.Write($"Quick Action: preset {_presetId}, {_queue.Count} file(s)");
         ConversionReport report;
         try
         {
-            report = await ConvertAllAsync(files);
+            report = await ConvertAllAsync();
         }
         catch (Exception ex)
         {
@@ -71,6 +86,8 @@ public sealed partial class QuickConvertViewModel(ConversionRequest request) : V
         }
         finally
         {
+            _queue.Close();
+            _handoff?.Dispose();
             _session?.Dispose();
             _session = null;
         }
@@ -92,7 +109,7 @@ public sealed partial class QuickConvertViewModel(ConversionRequest request) : V
         }
         HasErrors = true;
         Status = string.Join("\n", report.Failures);
-        ProgressText = _outputs.Count > 0 ? $"{_outputs.Count} of {files.Count} converted" : null;
+        ProgressText = _outputs.Count > 0 ? $"{_outputs.Count} of {_queue.Count} converted" : null;
         await _app.NotifyAsync("Conversion failed", report.Failures[0]);
     }
 
@@ -100,12 +117,12 @@ public sealed partial class QuickConvertViewModel(ConversionRequest request) : V
     /// Converts the files one after another; the report has why each one failed, or why none could start (no preset,
     /// no files, no ffmpeg).
     /// </summary>
-    private async Task<ConversionReport> ConvertAllAsync(List<string> files)
+    private async Task<ConversionReport> ConvertAllAsync()
     {
-        if (_app.Presets.Find(request.PresetId) is not { } preset)
+        if (_app.Presets.Find(_presetId) is not { } preset)
             return new ConversionReport([], ["This preset no longer exists. Remove the Quick Action in Mane FFmpeg's Export Presets window."]);
         Heading = $"Converting with “{preset.Name}”";
-        if (files.Count == 0)
+        if (_queue.Count == 0)
             return new ConversionReport([], ["None of the selected files could be found."]);
         await _app.LocateToolsAsync();
         if (_app.Tools is not { } tools)
@@ -116,7 +133,7 @@ public sealed partial class QuickConvertViewModel(ConversionRequest request) : V
         // Paused while ffmpeg was being looked for.
         if (IsPaused)
             session.Pause();
-        return await FileConversion.ConvertAsync(files, preset, tools, _app.Keyframes ?? new KeyframeService(tools), session,
+        return await FileConversion.ConvertAsync(_queue, preset, tools, _app.Keyframes ?? new KeyframeService(tools), session,
             new Progress<ConversionStatus>(Show));
     }
 
@@ -163,6 +180,8 @@ public sealed partial class QuickConvertViewModel(ConversionRequest request) : V
         if (!IsRunning)
             return;
         _cancelled = true;
+        // Files handed over from now on are converted by their own copy.
+        _queue.Close();
         _session?.Cancel();
     }
 

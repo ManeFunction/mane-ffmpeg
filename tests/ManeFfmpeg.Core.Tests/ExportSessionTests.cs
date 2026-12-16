@@ -81,7 +81,7 @@ public class ExportSessionTests(FfmpegFixture media) : IClassFixture<FfmpegFixtu
             File.Copy(media.Sync25, video);
             using var session = new ExportSession("Converting", "Test", _ => new MemoryStream());
             var statuses = new List<ConversionStatus>();
-            var report = await FileConversion.ConvertAsync([media.Tone, video], Preset.ExtractAudio, FfmpegFixture.Tools!,
+            var report = await FileConversion.ConvertAsync(new ConversionQueue([media.Tone, video]), Preset.ExtractAudio, FfmpegFixture.Tools!,
                 new KeyframeService(FfmpegFixture.Tools!), session, new Recorder(statuses));
             Assert.Equal([Path.Combine(dir, "clip.m4a")], report.Outputs);
             var failure = Assert.Single(report.Failures);
@@ -108,7 +108,7 @@ public class ExportSessionTests(FfmpegFixture media) : IClassFixture<FfmpegFixtu
             using (var session = new ExportSession("Converting", "Test", _ => new MemoryStream()))
             {
                 session.Pause();
-                var converting = FileConversion.ConvertAsync([video], Preset.ExtractAudio, FfmpegFixture.Tools!,
+                var converting = FileConversion.ConvertAsync(new ConversionQueue([video]), Preset.ExtractAudio, FfmpegFixture.Tools!,
                     new KeyframeService(FfmpegFixture.Tools!), session, null);
                 await Task.Delay(1500);
                 Assert.False(converting.IsCompleted);
@@ -122,7 +122,7 @@ public class ExportSessionTests(FfmpegFixture media) : IClassFixture<FfmpegFixtu
             using (var session = new ExportSession("Converting", "Test", _ => new MemoryStream()))
             {
                 session.Pause();
-                var converting = FileConversion.ConvertAsync([video, video], Preset.ExtractAudio, FfmpegFixture.Tools!,
+                var converting = FileConversion.ConvertAsync(new ConversionQueue([video, video]), Preset.ExtractAudio, FfmpegFixture.Tools!,
                     new KeyframeService(FfmpegFixture.Tools!), session, null);
                 await Task.Delay(500);
                 session.Cancel();
