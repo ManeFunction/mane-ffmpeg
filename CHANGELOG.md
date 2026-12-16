@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [3.2.0] - 2026-12-16
+
+Convert videos with a preset straight from the right-click menu of Linux file managers and Windows Explorer.
+
 ### Added
 - Linux: *Add to right-click menu* in the presets window puts a preset in the right-click menu of Files (Nautilus),
   Dolphin, Nemo and Caja, like Finder's Quick Actions on macOS. Select videos, right-click, and choose the preset
@@ -20,8 +24,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Changed
 - The conversion window started from a Quick Action says *Show in folder*, like the main window, instead of
   *Show in Finder*.
-
-## [3.1.1] - 2026-12-15
 
 ### Fixed
 - Linux: every question and message box (*Save changes?* when closing a project, *An export is still running*,
