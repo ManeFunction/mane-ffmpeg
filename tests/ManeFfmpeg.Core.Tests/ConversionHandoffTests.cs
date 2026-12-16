@@ -70,7 +70,8 @@ public sealed class ConversionHandoffTests : IDisposable
                 return other is not null;
             }));
             var second = NewFile("second one.mov");
-            var third = NewFile("thïrd\nline.mov");
+            // Windows doesn't allow a line break in a file name.
+            var third = NewFile(OperatingSystem.IsWindows() ? "thïrd line.mov" : "thïrd\nline.mov");
             var sent = Task.WhenAll(
                 ConversionHandoff.TrySendAsync(presetId, [second], TimeSpan.FromSeconds(10)),
                 ConversionHandoff.TrySendAsync(presetId, [third, first], TimeSpan.FromSeconds(10))).Result;

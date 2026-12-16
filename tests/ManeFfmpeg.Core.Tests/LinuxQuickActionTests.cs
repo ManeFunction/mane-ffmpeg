@@ -125,7 +125,8 @@ public sealed class LinuxQuickActionTests : IDisposable
         var actions = Actions(dolphin: false, nemo: false, caja: false,
             command: id => ["/bin/sh", "-c", $"printf '%s\\n' \"$@\" > {Platforms.UnixPlatform.Quote(output)}", "sh", "--quick-action", id]);
         actions.Install(Preset.Share);
-        var videos = Directory.CreateDirectory(Path.Combine(_root, "my videos")).FullName;
+        // The shell reports its folder with links resolved (macOS's /var is /private/var).
+        var videos = RealPath(Directory.CreateDirectory(Path.Combine(_root, "my videos")).FullName);
 
         // Nautilus runs it in the folder, with the files relative to it.
         var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
@@ -139,6 +140,13 @@ public sealed class LinuxQuickActionTests : IDisposable
         await Wait.Until(() => File.Exists(output) && File.ReadAllText(output).EndsWith("d.mkv\n"), "the arguments");
         Assert.Equal(["--quick-action", "builtin-share", Path.Combine(videos, "a b.mov"), Path.Combine(videos, "sub/c.mp4"), "/elsewhere/d.mkv"],
             File.ReadAllLines(output));
+    }
+
+    private static string RealPath(string path)
+    {
+        var parent = Path.GetDirectoryName(path);
+        var resolved = parent is null ? path : Path.Combine(RealPath(parent), Path.GetFileName(path));
+        return new DirectoryInfo(resolved).ResolveLinkTarget(returnFinalTarget: true)?.FullName ?? resolved;
     }
 }
 #pragma warning restore CA1416
