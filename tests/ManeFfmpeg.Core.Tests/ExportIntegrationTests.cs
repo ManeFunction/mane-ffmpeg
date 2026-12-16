@@ -515,7 +515,10 @@ public class ExportIntegrationTests(FfmpegFixture media) : IClassFixture<FfmpegF
         var result = await run.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.Equal(ExportOutcome.Cancelled, result.Outcome);
         Assert.False(File.Exists(plan.OutputPath));
-        Assert.False(Directory.Exists(plan.WorkDirectory));
+        Assert.False(Directory.Exists(plan.WorkDirectory), Directory.Exists(plan.WorkDirectory)
+            ? $"left behind: {string.Join(", ", Directory.GetFiles(plan.WorkDirectory).Select(Path.GetFileName))}; " +
+              $"ffmpeg still using it: [{await ProcessesMentioningAsync(plan.WorkDirectory)}]\n{result.Log}"
+            : "");
         Assert.Equal("", await ProcessesMentioningAsync(plan.OutputPath));
     }
 
