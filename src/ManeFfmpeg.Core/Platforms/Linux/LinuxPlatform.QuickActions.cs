@@ -1,5 +1,3 @@
-using ManeFfmpeg.Core.Ffmpeg;
-
 namespace ManeFfmpeg.Core.Platforms.Linux;
 
 /// <summary>Presets in the right-click menu of Nautilus, Dolphin, Nemo and Caja (<see cref="LinuxQuickActions"/>).</summary>
@@ -28,24 +26,11 @@ public sealed partial class LinuxPlatform
     }
 
     /// <summary>
-    /// The program and arguments a menu item runs: this executable (the installed copy keeps its path across updates),
-    /// or <c>dotnet ManeFfmpeg.dll</c> for a development build, with its DOTNET_ROOT.
+    /// The program and arguments a menu item runs (<see cref="Platform.QuickActionCommand"/>; the installed copy keeps
+    /// its path across updates), with a development build's DOTNET_ROOT.
     /// </summary>
-    private static IReadOnlyList<string> QuickActionCommand(string presetId)
-    {
-        var processPath = Environment.ProcessPath ?? "";
-        var command = new List<string>();
-        if (Platform.AppExecutable(processPath) is null)
-        {
-            if (Environment.GetEnvironmentVariable("DOTNET_ROOT") is { Length: > 0 } dotnetRoot)
-                command.AddRange(["env", $"DOTNET_ROOT={dotnetRoot}"]);
-            command.AddRange([processPath, Path.GetFullPath(Environment.GetCommandLineArgs()[0])]);
-        }
-        else
-        {
-            command.Add(processPath);
-        }
-        command.AddRange([FileConversion.CommandLineFlag, presetId]);
-        return command;
-    }
+    private static IReadOnlyList<string> QuickActionCommand(string presetId) =>
+        Platform.DevelopmentDotnetRoot is { } root
+            ? ["env", $"DOTNET_ROOT={root}", .. Platform.QuickActionCommand(presetId)]
+            : Platform.QuickActionCommand(presetId);
 }

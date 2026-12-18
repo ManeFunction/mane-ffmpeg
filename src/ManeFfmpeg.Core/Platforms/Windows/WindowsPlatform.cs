@@ -157,18 +157,11 @@ public sealed partial class WindowsPlatform : IPlatform
         Platform.RunningExecutable ?? Environment.ProcessPath ?? "");
 
     /// <summary>
-    /// The quoted program and arguments a menu item runs: this executable, or <c>dotnet ManeFfmpeg.dll</c> for a
-    /// development build.
+    /// The quoted program and arguments a menu item runs (<see cref="Platform.QuickActionCommand"/>). A development
+    /// build needs no DOTNET_ROOT here: it runs through the dotnet host, which finds its runtime next to itself.
     /// </summary>
-    private static string QuickActionCommand(string presetId)
-    {
-        var processPath = Environment.ProcessPath ?? "";
-        var command = new List<string> { processPath };
-        if (Platform.AppExecutable(processPath) is null)
-            command.Add(Path.GetFullPath(Environment.GetCommandLineArgs()[0]));
-        command.AddRange([Ffmpeg.FileConversion.CommandLineFlag, presetId]);
-        return string.Join(" ", command.Select(WindowsQuickActions.Quote));
-    }
+    private static string QuickActionCommand(string presetId) =>
+        string.Join(" ", Platform.QuickActionCommand(presetId).Select(WindowsQuickActions.Quote));
 
     // Windows: Avalonia's own move and resize show no torn frame here.
 

@@ -3,6 +3,7 @@ using Avalonia;
 using ManeFfmpeg.Core.Ffmpeg;
 using ManeFfmpeg.Core.Mpv;
 using ManeFfmpeg.Core.Persistence;
+using ManeFfmpeg.Core.Platforms;
 
 namespace ManeFfmpeg.UI;
 
@@ -81,14 +82,14 @@ internal static class Program
         if (MpvLibrary.RelaunchEnvironment(settings.LibMpvPath) is not { } environment)
             return null;
 
-        var processPath = Environment.ProcessPath;
-        if (processPath is null)
+        if (Environment.ProcessPath is null)
             return null;
         AppLog.Write($"Relaunching with {string.Join(", ", environment.Keys)} for {MpvLibrary.Find(settings.LibMpvPath)}");
-        var start = new ProcessStartInfo(processPath) { UseShellExecute = false };
-        // Started as "dotnet ManeFfmpeg.dll": pass the dll path through.
-        if (Path.GetFileNameWithoutExtension(processPath) == "dotnet")
-            start.ArgumentList.Add(Environment.GetCommandLineArgs()[0]);
+        // Started as "dotnet ManeFfmpeg.dll": the dll path is passed through.
+        var self = Platform.SelfCommand();
+        var start = new ProcessStartInfo(self[0]) { UseShellExecute = false };
+        foreach (var arg in self.Skip(1))
+            start.ArgumentList.Add(arg);
         foreach (var arg in args)
             start.ArgumentList.Add(arg);
         foreach (var (name, value) in environment)

@@ -83,8 +83,7 @@ public sealed class MacQuickActions(string servicesDirectory, Func<string, strin
     /// </summary>
     internal static string MenuName(string presetName)
     {
-        var name = string.Join(" ", presetName.Split((char[])['\n', '\r', '\t'], StringSplitOptions.RemoveEmptyEntries))
-            .Replace(':', '-').Trim().TrimStart('.');
+        var name = IQuickActions.OneLine(presetName).Replace(':', '-').TrimStart('.').Trim();
         return name.Length > 0 ? name : "Mane FFmpeg";
     }
 

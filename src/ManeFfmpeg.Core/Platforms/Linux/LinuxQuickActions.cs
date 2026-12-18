@@ -88,7 +88,7 @@ public sealed partial class LinuxQuickActions(
             // The old item only goes once the new one is there: a failed write leaves the preset with an item.
             foreach (var old in existing.Where(p => p != path))
                 File.Delete(old);
-            AppLog.Write($"{location.FileManager} menu item “{OneLine(preset.Name)}” saved: {path}");
+            AppLog.Write($"{location.FileManager} menu item “{IQuickActions.OneLine(preset.Name)}” saved: {path}");
         }
     }
 
@@ -178,17 +178,10 @@ public sealed partial class LinuxQuickActions(
         }
     }
 
-    /// <summary>The preset's name on one line, as menus show it.</summary>
-    internal static string OneLine(string presetName)
-    {
-        var name = string.Join(" ", presetName.Split((char[])['\n', '\r', '\t'], StringSplitOptions.RemoveEmptyEntries)).Trim();
-        return name.Length > 0 ? name : "Mane FFmpeg";
-    }
-
     /// <summary>A script's file name: no "/" (a file name can't hold one), and no leading "." (that would hide it).</summary>
     internal static string FileName(string presetName)
     {
-        var name = OneLine(presetName).Replace('/', '-').TrimStart('.').Trim();
+        var name = IQuickActions.OneLine(presetName).Replace('/', '-').TrimStart('.').Trim();
         return name.Length > 0 ? name : "Mane FFmpeg";
     }
 
@@ -199,7 +192,7 @@ public sealed partial class LinuxQuickActions(
     internal string Script(Preset preset) => $"""
         #!/bin/sh
         # {PresetKey}={preset.Id.ReplaceLineEndings(" ")}
-        # Mane FFmpeg: converts the selected videos with the preset “{OneLine(preset.Name)}”, next to them.
+        # Mane FFmpeg: converts the selected videos with the preset “{IQuickActions.OneLine(preset.Name)}”, next to them.
         # Made by Mane FFmpeg's presets window; remove it there.
         for file do
             case $file in
@@ -226,7 +219,7 @@ public sealed partial class LinuxQuickActions(
         {PresetKey}={DesktopValue(preset.Id)}
 
         [Desktop Action convert]
-        Name={DesktopValue(OneLine(preset.Name)).Replace("&", "&&")}
+        Name={DesktopValue(IQuickActions.OneLine(preset.Name)).Replace("&", "&&")}
         Icon={Icon(preset)}
         Exec={string.Join(" ", commandFor(preset.Id).Select(LinuxPlatform.ExecArgument))} %F
 
@@ -238,7 +231,7 @@ public sealed partial class LinuxQuickActions(
     /// </summary>
     internal string NemoAction(Preset preset) => $"""
         [Nemo Action]
-        Name={DesktopValue(OneLine(preset.Name)).Replace("%", "%%").Replace("_", "__")}
+        Name={DesktopValue(IQuickActions.OneLine(preset.Name)).Replace("%", "%%").Replace("_", "__")}
         Comment=Convert with Mane FFmpeg
         Icon-Name={Icon(preset)}
         Selection=notnone

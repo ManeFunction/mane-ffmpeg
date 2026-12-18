@@ -23,4 +23,14 @@ public interface IQuickActions
 
     /// <summary>Removes the preset's Quick Action; nothing happens when there is none.</summary>
     void Remove(string presetId);
+
+    /// <summary>
+    /// A preset's name on one line, as menus show it ("Mane FFmpeg" when nothing is left); each platform escapes it
+    /// further for its own menu.
+    /// </summary>
+    internal static string OneLine(string presetName)
+    {
+        var name = string.Join(" ", presetName.Split((char[])['\n', '\r', '\t'], StringSplitOptions.RemoveEmptyEntries)).Trim();
+        return name.Length > 0 ? name : "Mane FFmpeg";
+    }
 }

@@ -103,11 +103,7 @@ public sealed class WindowsQuickActions(string classes, Func<string, string> com
     }
 
     /// <summary>The preset's name on one line; "&amp;" marks a shortcut key in a menu, so a real one is written twice.</summary>
-    internal static string MenuText(string presetName)
-    {
-        var name = string.Join(" ", presetName.Split((char[])['\n', '\r', '\t'], StringSplitOptions.RemoveEmptyEntries)).Trim();
-        return (name.Length > 0 ? name : "Mane FFmpeg").Replace("&", "&&");
-    }
+    internal static string MenuText(string presetName) => IQuickActions.OneLine(presetName).Replace("&", "&&");
 
     /// <summary>Quotes one argument of a command line the way programs split it (CommandLineToArgvW).</summary>
     internal static string Quote(string argument)
