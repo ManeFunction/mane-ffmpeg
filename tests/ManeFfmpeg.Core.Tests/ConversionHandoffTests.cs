@@ -42,6 +42,19 @@ public sealed class ConversionHandoffTests : IDisposable
         Assert.Null(queue.Next());
     }
 
+    [Fact]
+    public void An_empty_queue_closes_at_once_and_one_with_files_stays_open()
+    {
+        var empty = new ConversionQueue([]);
+        Assert.True(empty.CloseIfEmpty());
+        Assert.False(empty.Add([NewFile("a.mov")]));
+
+        var queue = new ConversionQueue([NewFile("b.mov")]);
+        Assert.False(queue.CloseIfEmpty());
+        Assert.True(queue.Add([NewFile("c.mov")]));
+        Assert.Equal(2, queue.Count);
+    }
+
     /// <summary>Runs on a thread of its own (a task waited on can run on the waiting thread).</summary>
     private static T OnOtherThread<T>(Func<T> work)
     {

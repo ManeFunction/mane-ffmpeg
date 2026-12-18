@@ -114,7 +114,7 @@ public sealed partial class QuickConvertViewModel : ViewModelBase
         if (_app.Presets.Find(PresetId) is not { } preset)
             return new ConversionReport([], ["This preset no longer exists. Remove the Quick Action in Mane FFmpeg's Export Presets window."]);
         Heading = $"Converting with “{preset.Name}”";
-        if (Queue.Count == 0)
+        if (Queue.CloseIfEmpty())
             return new ConversionReport([], ["None of the selected files could be found."]);
         await _app.LocateToolsAsync();
         if (_app.Tools is not { } tools)

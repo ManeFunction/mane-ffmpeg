@@ -66,6 +66,21 @@ public sealed class ConversionQueue
         }
     }
 
+    /// <summary>
+    /// Closes the queue when it has no files, in one step, so a file handed over at that moment is either refused or
+    /// converted; true when it was empty.
+    /// </summary>
+    public bool CloseIfEmpty()
+    {
+        lock (_lock)
+        {
+            if (_files.Count > 0)
+                return false;
+            _closed = true;
+            return true;
+        }
+    }
+
     /// <summary>Refuses more files (when the conversion is cancelled, or never starts).</summary>
     public void Close()
     {
