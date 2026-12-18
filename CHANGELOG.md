@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [3.2.1] - 2026-12-18
+### Fixed
+- Linux: a preset whose id has a line break no longer breaks its Dolphin and Nemo right-click menu entries, or adds
+  lines of its own to them.
+- Videos sent from the right-click menu to an already open conversion window are no longer converted twice when that
+  window was slow to answer.
+- A copy of the app that has no videos of its own to convert no longer accepts videos handed over by another copy and
+  then drops them.
+- Linux: the main window no longer takes dropped videos while a question is open inside it, as it already didn't
+  behind a dialog window.
+
 ## [3.2.0] - 2026-12-18
 
 Convert videos with a preset straight from the right-click menu of Linux file managers and Windows Explorer.
