@@ -38,7 +38,40 @@ public sealed partial class LinuxQuickActions(
     /// The folder the file manager reads: its scripts folder for Nautilus and Caja (the items go into a "Mane FFmpeg"
     /// folder in it), ~/.local/share/kio/servicemenus for Dolphin, ~/.local/share/nemo/actions for Nemo.
     /// </param>
-    public sealed record Location(LinuxFileManager FileManager, string Directory, bool Installed);
+    public sealed record Location(LinuxFileManager FileManager, string Directory, bool Installed)
+    {
+        /// <summary>
+        /// Whether the items are scripts in a "Mane FFmpeg" folder, named after the preset (Nautilus, Caja), rather than
+        /// desktop files named after its id (Dolphin, Nemo).
+        /// </summary>
+        internal bool IsScripts => FileManager switch
+        {
+            LinuxFileManager.Nautilus or LinuxFileManager.Caja => true,
+            LinuxFileManager.Dolphin or LinuxFileManager.Nemo => false,
+            _ => throw Unknown(FileManager),
+        };
+
+        /// <summary>Where the menu is, as the presets window says it.</summary>
+        internal string Label => FileManager switch
+        {
+            LinuxFileManager.Nautilus => $"Files (Scripts → {Submenu})",
+            LinuxFileManager.Dolphin => $"Dolphin ({Submenu})",
+            LinuxFileManager.Nemo => "Nemo",
+            LinuxFileManager.Caja => $"Caja (Scripts → {Submenu})",
+            _ => throw Unknown(FileManager),
+        };
+
+        /// <summary>A desktop file's extension.</summary>
+        internal string Extension => FileManager switch
+        {
+            LinuxFileManager.Dolphin => ".desktop",
+            LinuxFileManager.Nemo => ".nemo_action",
+            _ => throw Unknown(FileManager),
+        };
+    }
+
+    private static ArgumentOutOfRangeException Unknown(LinuxFileManager fileManager) =>
+        new(nameof(fileManager), fileManager, "Not a file manager Mane FFmpeg knows");
 
     /// <summary>The submenu every item is in (Scripts → Mane FFmpeg, or Mane FFmpeg in Dolphin).</summary>
     internal const string Submenu = "Mane FFmpeg";
@@ -52,13 +85,7 @@ public sealed partial class LinuxQuickActions(
     {
         get
         {
-            var places = locations.Where(l => l.Installed).Select(l => l.FileManager switch
-            {
-                LinuxFileManager.Nautilus => $"Files (Scripts → {Submenu})",
-                LinuxFileManager.Dolphin => $"Dolphin ({Submenu})",
-                LinuxFileManager.Nemo => "Nemo",
-                _ => $"Caja (Scripts → {Submenu})",
-            }).ToList();
+            var places = locations.Where(l => l.Installed).Select(l => l.Label).ToList();
             var where = places.Count switch
             {
                 0 => "the file manager",
@@ -79,12 +106,9 @@ public sealed partial class LinuxQuickActions(
             var existing = EntriesOf(location, preset.Id).ToList();
             if (!location.Installed && existing.Count == 0)
                 continue;
-            var path = location.FileManager switch
-            {
-                LinuxFileManager.Nautilus or LinuxFileManager.Caja => WriteScript(location.Directory, preset, existing),
-                LinuxFileManager.Dolphin => WriteExecutable(DesktopFilePath(location, preset.Id), ServiceMenu(preset)),
-                _ => WriteExecutable(DesktopFilePath(location, preset.Id), NemoAction(preset)),
-            };
+            var path = location.IsScripts
+                ? WriteScript(location.Directory, preset, existing)
+                : WriteExecutable(DesktopFilePath(location, preset.Id), DesktopFile(location, preset));
             // The old item only goes once the new one is there: a failed write leaves the preset with an item.
             foreach (var old in existing.Where(p => p != path))
                 File.Delete(old);
@@ -102,7 +126,7 @@ public sealed partial class LinuxQuickActions(
                 AppLog.Write($"{location.FileManager} menu item removed: {path}");
             }
             // The empty Scripts → Mane FFmpeg folder would still show as a submenu.
-            if (IsScripts(location) && Directory.Exists(ScriptsFolder(location.Directory))
+            if (location.IsScripts && Directory.Exists(ScriptsFolder(location.Directory))
                 && !Directory.EnumerateFileSystemEntries(ScriptsFolder(location.Directory)).Any())
                 Directory.Delete(ScriptsFolder(location.Directory));
         }
@@ -110,15 +134,12 @@ public sealed partial class LinuxQuickActions(
 
     // Finding the items
 
-    private static bool IsScripts(Location location) =>
-        location.FileManager is LinuxFileManager.Nautilus or LinuxFileManager.Caja;
-
     private static string ScriptsFolder(string scriptsDirectory) => Path.Combine(scriptsDirectory, Submenu);
 
     /// <summary>The preset's items in one file manager's folder (normally one, or none).</summary>
     private static IEnumerable<string> EntriesOf(Location location, string presetId)
     {
-        if (!IsScripts(location))
+        if (!location.IsScripts)
             return File.Exists(DesktopFilePath(location, presetId)) ? [DesktopFilePath(location, presetId)] : [];
         var folder = ScriptsFolder(location.Directory);
         return Directory.Exists(folder) ? Directory.EnumerateFiles(folder).Where(p => PresetIdOf(p) == presetId) : [];
@@ -149,7 +170,7 @@ public sealed partial class LinuxQuickActions(
         var name = PlainId().IsMatch(presetId)
             ? "mane-ffmpeg-" + presetId
             : "mane-ffmpeg-hash-" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(presetId)))[..16];
-        return Path.Combine(location.Directory, name + (location.FileManager == LinuxFileManager.Nemo ? ".nemo_action" : ".desktop"));
+        return Path.Combine(location.Directory, name + location.Extension);
     }
 
     [GeneratedRegex("^[A-Za-z0-9_-]{1,64}$")]
@@ -205,6 +226,14 @@ public sealed partial class LinuxQuickActions(
         {string.Join(" ", commandFor(preset.Id).Select(UnixPlatform.Quote))} "$@" >/dev/null 2>&1 &
 
         """;
+
+    /// <summary>The desktop file Dolphin or Nemo reads for the preset.</summary>
+    private string DesktopFile(Location location, Preset preset) => location.FileManager switch
+    {
+        LinuxFileManager.Dolphin => ServiceMenu(preset),
+        LinuxFileManager.Nemo => NemoAction(preset),
+        _ => throw Unknown(location.FileManager),
+    };
 
     private static string Icon(Preset preset) => preset.Kind == PresetKind.Audio ? "audio-x-generic" : "video-x-generic";
 
