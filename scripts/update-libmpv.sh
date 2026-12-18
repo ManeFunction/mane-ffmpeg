@@ -67,7 +67,7 @@ sed -E \
   -e "s|^LIBMPV_ARM64=.*|LIBMPV_ARM64=\"${arm64_url##*/}\"|" \
   -e "s|^LIBMPV_ARM64_SHA256=.*|LIBMPV_ARM64_SHA256=\"$arm64_sha\"|" \
   "$TARGET" >"$work/package-windows.sh"
-[ "$(grep -c "$x64_sha\|$arm64_sha\|$base_url" "$work/package-windows.sh")" = 3 ] \
+[ "$(grep -cF -e "$x64_sha" -e "$arm64_sha" -e "$base_url" "$work/package-windows.sh")" = 3 ] \
   || { echo "Couldn't rewrite the LIBMPV_* lines in $TARGET" >&2; exit 1; }
 cat "$work/package-windows.sh" >"$TARGET"
 
