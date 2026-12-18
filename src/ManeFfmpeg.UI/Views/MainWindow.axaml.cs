@@ -376,6 +376,13 @@ public partial class MainWindow : Window, IMainWindowView
 
     private void OnDragOver(object? sender, DragEventArgs e)
     {
+        // The project waits behind an in-window question (Linux), as it would behind a dialog window.
+        if (InWindowQuestion.IsOpenOver(this))
+        {
+            e.DragEffects = DragDropEffects.None;
+            e.Handled = true;
+            return;
+        }
         var paths = DroppedPaths(e);
         e.DragEffects = paths is { Count: > 0 } ? DragDropEffects.Copy : DragDropEffects.None;
         e.Handled = true;
@@ -393,8 +400,13 @@ public partial class MainWindow : Window, IMainWindowView
 
     private async void OnDrop(object? sender, DragEventArgs e)
     {
-        var paths = DroppedPaths(e);
         e.Handled = true;
+        if (InWindowQuestion.IsOpenOver(this))
+        {
+            e.DragEffects = DragDropEffects.None;
+            return;
+        }
+        var paths = DroppedPaths(e);
         ViewModel.Timeline.ShowAudioDrop(null);
         if (paths is not { Count: > 0 })
             return;
