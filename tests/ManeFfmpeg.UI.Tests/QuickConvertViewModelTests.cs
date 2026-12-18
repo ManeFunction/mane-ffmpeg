@@ -15,7 +15,7 @@ public class QuickConvertViewModelTests
     [InlineData("builtin-share", "None of the selected files could be found.")]
     public async Task A_conversion_that_cant_start_says_why_and_stays_open(string presetId, string message)
     {
-        var vm = new QuickConvertViewModel(new ConversionRequest(presetId, ["/no/such/file.mov"]));
+        var vm = new QuickConvertViewModel(QuickActionBatch.Alone(new ConversionRequest(presetId, ["/no/such/file.mov"])));
         var closed = false;
         vm.RequestClose = () => closed = true;
         await vm.RunAsync();

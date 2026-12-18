@@ -94,8 +94,6 @@ public static class FileConversion
                 failures.Add($"{Path.GetFileName(file)}: {ex.Message}");
             }
         }
-        // Cancelled: files handed over from now on are converted elsewhere.
-        files.Close();
         return new ConversionReport(outputs, failures);
     }
 

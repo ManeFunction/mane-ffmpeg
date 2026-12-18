@@ -104,5 +104,40 @@ public sealed class ConversionHandoffTests : IDisposable
             return again is not null;
         }));
     }
+
+    [Fact]
+    public void A_batch_leads_takes_later_copies_files_and_lets_the_next_copy_lead_once_it_ends()
+    {
+        var presetId = "test-" + Guid.NewGuid().ToString("N");
+        var first = NewFile("first.mov");
+        var batch = QuickActionBatch.Start(new ConversionRequest(presetId, [first]), TimeSpan.FromSeconds(10));
+        Assert.NotNull(batch);
+        try
+        {
+            var second = NewFile("second.mov");
+            // Another copy hands its file over and has nothing left to do.
+            Assert.True(OnOtherThread(() => QuickActionBatch.Start(new ConversionRequest(presetId, [second]), TimeSpan.FromSeconds(10)) is null));
+            Assert.Equal([first, second], batch.Queue.Files);
+
+            // Cancelled: a later copy converts its own file.
+            batch.StopTaking();
+            Assert.True(OnOtherThread(() =>
+            {
+                using var own = QuickActionBatch.Start(new ConversionRequest(presetId, [NewFile("late.mov")]), TimeSpan.FromSeconds(10));
+                return own is not null && own.Queue.Count == 1;
+            }));
+        }
+        finally
+        {
+            batch.Dispose();
+        }
+        Assert.False(batch.Queue.Add([NewFile("after.mov")]));
+        // Ended: the next copy leads.
+        Assert.True(OnOtherThread(() =>
+        {
+            using var again = ConversionHandoff.TryLead(presetId, new ConversionQueue([]));
+            return again is not null;
+        }));
+    }
 #pragma warning restore xUnit1031
 }

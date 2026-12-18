@@ -36,11 +36,9 @@ public partial class App : Application
             ApplyTheme(services.Settings.Current.Theme);
             // Started by a Quick Action (Finder, or a Linux file manager's menu): only the conversion's progress window, no editor, no libmpv, no
             // startup dialogs. Files it got also arrive as "open document" events, which aren't listened to here.
-            if (FileConversion.Parse(desktop.Args ?? []) is { } conversion)
+            if (Program.Conversion is { } batch)
             {
-                desktop.MainWindow = new QuickConvertWindow(Program.Conversion is var (queue, handoff)
-                    ? new QuickConvertViewModel(conversion.PresetId, queue, handoff)
-                    : new QuickConvertViewModel(conversion));
+                desktop.MainWindow = new QuickConvertWindow(new QuickConvertViewModel(batch));
                 base.OnFrameworkInitializationCompleted();
                 return;
             }

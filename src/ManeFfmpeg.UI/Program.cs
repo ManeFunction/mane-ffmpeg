@@ -28,33 +28,22 @@ internal static class Program
         var conversion = FileConversion.Parse(args);
         if (conversion is null && TryRelaunchForBundledMpv(args) is { } exitCode)
             return exitCode;
-        if (conversion is not null && StartConversion(conversion))
-            return 0;
+        if (conversion is not null)
+        {
+            Conversion = QuickActionBatch.Start(conversion, TimeSpan.FromSeconds(10));
+            // Handed to the copy that leads: nothing left to do.
+            if (Conversion is null)
+                return 0;
+        }
         AppLog.Write($"Start {typeof(Program).Assembly.GetName().Version} args=[{string.Join(", ", args)}]");
         return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
     }
 
-    /// <summary>The conversion this copy runs, with the files other copies hand over; set before the app starts.</summary>
-    internal static (ConversionQueue Queue, ConversionHandoff? Handoff)? Conversion { get; private set; }
-
     /// <summary>
-    /// Explorer starts the app once per selected file: the first copy for the preset converts them all, and the others
-    /// hand their file to it. True when this copy handed its files over and has nothing left to do.
+    /// The Quick Action batch this copy leads, set before the app starts (on the main thread, which is the UI thread
+    /// that ends it); null for a normal start.
     /// </summary>
-    private static bool StartConversion(ConversionRequest request)
-    {
-        var queue = new ConversionQueue(request.Files);
-        var handoff = ConversionHandoff.TryLead(request.PresetId, queue);
-        // A copy with no file it can find shows that in its own window.
-        if (handoff is null && queue.Count > 0
-            && ConversionHandoff.TrySendAsync(request.PresetId, queue.Files, TimeSpan.FromSeconds(10)).GetAwaiter().GetResult())
-        {
-            AppLog.Write($"Quick Action: {queue.Count} file(s) handed to the running conversion");
-            return true;
-        }
-        Conversion = (queue, handoff);
-        return false;
-    }
+    internal static QuickActionBatch? Conversion { get; private set; }
 
     // Avalonia configuration, don't remove; also used by visual designer.
     public static AppBuilder BuildAvaloniaApp()

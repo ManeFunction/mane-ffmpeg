@@ -17,25 +17,18 @@ namespace ManeFfmpeg.UI.ViewModels;
 public sealed partial class QuickConvertViewModel : ViewModelBase
 {
     private readonly AppServices _app = AppServices.Instance;
-    private readonly string _presetId;
-    private readonly ConversionQueue _queue;
-    private readonly ConversionHandoff? _handoff;
+    private readonly QuickActionBatch _batch;
     private ExportSession? _session;
     private bool _cancelled;
     private IReadOnlyList<string> _outputs = [];
     private ConversionStatus? _status;
 
-    public QuickConvertViewModel(ConversionRequest request) : this(request.PresetId, new ConversionQueue(request.Files), null)
-    {
-    }
+    /// <param name="batch">Takes files from other copies of the app until the conversion ends; disposed then.</param>
+    public QuickConvertViewModel(QuickActionBatch batch) => _batch = batch;
 
-    /// <param name="handoff">Takes files from other copies of the app until the conversion ends; disposed then.</param>
-    public QuickConvertViewModel(string presetId, ConversionQueue queue, ConversionHandoff? handoff)
-    {
-        _presetId = presetId;
-        _queue = queue;
-        _handoff = handoff;
-    }
+    private string PresetId => _batch.PresetId;
+
+    private ConversionQueue Queue => _batch.Queue;
 
     /// <summary>Closes the window.</summary>
     public Action? RequestClose { get; set; }
@@ -73,7 +66,7 @@ public sealed partial class QuickConvertViewModel : ViewModelBase
 
     public async Task RunAsync()
     {
-        AppLog.Write($"Quick Action: preset {_presetId}, {_queue.Count} file(s)");
+        AppLog.Write($"Quick Action: preset {PresetId}, {Queue.Count} file(s)");
         ConversionReport report;
         try
         {
@@ -86,8 +79,7 @@ public sealed partial class QuickConvertViewModel : ViewModelBase
         }
         finally
         {
-            _queue.Close();
-            _handoff?.Dispose();
+            _batch.Dispose();
             _session?.Dispose();
             _session = null;
         }
@@ -109,7 +101,7 @@ public sealed partial class QuickConvertViewModel : ViewModelBase
         }
         HasErrors = true;
         Status = string.Join("\n", report.Failures);
-        ProgressText = _outputs.Count > 0 ? $"{_outputs.Count} of {_queue.Count} converted" : null;
+        ProgressText = _outputs.Count > 0 ? $"{_outputs.Count} of {Queue.Count} converted" : null;
         await _app.NotifyAsync("Conversion failed", report.Failures[0]);
     }
 
@@ -119,10 +111,10 @@ public sealed partial class QuickConvertViewModel : ViewModelBase
     /// </summary>
     private async Task<ConversionReport> ConvertAllAsync()
     {
-        if (_app.Presets.Find(_presetId) is not { } preset)
+        if (_app.Presets.Find(PresetId) is not { } preset)
             return new ConversionReport([], ["This preset no longer exists. Remove the Quick Action in Mane FFmpeg's Export Presets window."]);
         Heading = $"Converting with “{preset.Name}”";
-        if (_queue.Count == 0)
+        if (Queue.Count == 0)
             return new ConversionReport([], ["None of the selected files could be found."]);
         await _app.LocateToolsAsync();
         if (_app.Tools is not { } tools)
@@ -133,7 +125,7 @@ public sealed partial class QuickConvertViewModel : ViewModelBase
         // Paused while ffmpeg was being looked for.
         if (IsPaused)
             session.Pause();
-        return await FileConversion.ConvertAsync(_queue, preset, tools, _app.Keyframes ?? new KeyframeService(tools), session,
+        return await FileConversion.ConvertAsync(Queue, preset, tools, _app.Keyframes ?? new KeyframeService(tools), session,
             new Progress<ConversionStatus>(Show));
     }
 
@@ -181,7 +173,7 @@ public sealed partial class QuickConvertViewModel : ViewModelBase
             return;
         _cancelled = true;
         // Files handed over from now on are converted by their own copy.
-        _queue.Close();
+        _batch.StopTaking();
         _session?.Cancel();
     }
 
