@@ -109,7 +109,7 @@
                         </StackPanel>
                     </Border>
                     <DockPanel>
-                        <!-- macOS and Linux: the preset in the file manager's right-click menu (Finder's Quick Actions). -->
+                        <!-- The preset in the file manager's right-click menu, where the platform has one. -->
                         <Button DockPanel.Dock="Left" Content="{Binding QuickActionText}" Command="{Binding ToggleQuickActionCommand}"
                                 IsVisible="{Binding HasQuickActions}" ToolTip.Tip="{Binding QuickActionHint}" />
                         <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">

@@ -31,7 +31,7 @@ public sealed partial class PresetsViewModel : ViewModelBase
         Reload(null);
     }
 
-    /// <summary>Whether presets can be put in the file manager's context menu (Finder's Quick Actions, Linux file managers).</summary>
+    /// <summary>Whether presets can be put in the file manager's right-click menu.</summary>
     public bool HasQuickActions => _library.HasQuickActions;
 
     /// <summary>Whether the selected preset is in the file manager's menu.</summary>

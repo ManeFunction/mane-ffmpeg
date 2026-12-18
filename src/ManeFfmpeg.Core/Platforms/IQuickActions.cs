@@ -3,8 +3,7 @@ using ManeFfmpeg.Core.Model;
 namespace ManeFfmpeg.Core.Platforms;
 
 /// <summary>
-/// Presets offered in the file manager's context menu (Finder's Quick Actions, the right-click menu of Linux file
-/// managers). Choosing one starts the app with <see cref="Ffmpeg.FileConversion.CommandLineFlag"/>, which converts the
+/// Presets offered in the file manager's right-click menu (each platform has its own). Choosing one starts the app with <see cref="Ffmpeg.FileConversion.CommandLineFlag"/>, which converts the
 /// selected videos next to themselves.
 /// </summary>
 public interface IQuickActions

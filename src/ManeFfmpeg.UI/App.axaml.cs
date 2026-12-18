@@ -34,8 +34,8 @@ public partial class App : Application
             desktop.ShutdownMode = ShutdownMode.OnLastWindowClose;
             var services = AppServices.Instance;
             ApplyTheme(services.Settings.Current.Theme);
-            // Started by a Quick Action (Finder, or a Linux file manager's menu): only the conversion's progress window, no editor, no libmpv, no
-            // startup dialogs. Files it got also arrive as "open document" events, which aren't listened to here.
+            // Started from the file manager's right-click menu: only the conversion's progress window, no editor, no libmpv,
+            // no startup dialogs. Files it got also arrive as "open document" events, which aren't listened to here.
             if (Program.Conversion is { } batch)
             {
                 desktop.MainWindow = new QuickConvertWindow(new QuickConvertViewModel(batch));
