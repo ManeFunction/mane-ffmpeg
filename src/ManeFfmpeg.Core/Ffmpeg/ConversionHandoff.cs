@@ -55,15 +55,21 @@ public sealed class ConversionHandoff : IDisposable
         return null;
     }
 
-    /// <summary>Sends the files to the copy converting with <paramref name="presetId"/>; false when it didn't take them.</summary>
+    /// <summary>
+    /// Sends the files to the copy converting with <paramref name="presetId"/>; false when it didn't take them.
+    /// <paramref name="timeout"/> applies to connecting, and once connected again to sending and reading the answer:
+    /// the leader adds the files before it answers, so giving up on the answer late in a shared budget would have both
+    /// copies convert them.
+    /// </summary>
     public static async Task<bool> TrySendAsync(string presetId, IReadOnlyList<string> files, TimeSpan timeout)
     {
         try
         {
-            using var cts = new CancellationTokenSource(timeout);
             await using var pipe = new NamedPipeClientStream(".", Name(presetId), PipeDirection.InOut,
                 PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
-            await pipe.ConnectAsync(cts.Token);
+            using (var connecting = new CancellationTokenSource(timeout))
+                await pipe.ConnectAsync(connecting.Token);
+            using var cts = new CancellationTokenSource(timeout);
             using (var writer = new BinaryWriter(pipe, Encoding.UTF8, leaveOpen: true))
             {
                 writer.Write(presetId);
