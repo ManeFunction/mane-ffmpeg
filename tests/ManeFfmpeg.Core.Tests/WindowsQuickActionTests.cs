@@ -9,13 +9,30 @@ namespace ManeFfmpeg.Core.Tests;
 /// <summary>Presets in Explorer's right-click menu for videos.</summary>
 public sealed class WindowsQuickActionTests : IDisposable
 {
+    private const string TestsKey = @"Software\ManeFfmpegTests";
+
     /// <summary>Stands in for Software\Classes, so Explorer's real menu is left alone.</summary>
-    private readonly string _classes = $@"Software\ManeFfmpegTests\{Guid.NewGuid():N}";
+    private readonly string _classes = $@"{TestsKey}\{Guid.NewGuid():N}";
 
     public void Dispose()
     {
-        if (OperatingSystem.IsWindows())
-            Registry.CurrentUser.DeleteSubKeyTree(_classes, throwOnMissingSubKey: false);
+        if (!OperatingSystem.IsWindows())
+            return;
+        Registry.CurrentUser.DeleteSubKeyTree(_classes, throwOnMissingSubKey: false);
+        // The shared parent goes with the last test's key; another test still running keeps it.
+        using (var tests = Registry.CurrentUser.OpenSubKey(TestsKey))
+        {
+            if (tests is null || tests.SubKeyCount > 0 || tests.ValueCount > 0)
+                return;
+        }
+        try
+        {
+            Registry.CurrentUser.DeleteSubKey(TestsKey, throwOnMissingSubKey: false);
+        }
+        catch (InvalidOperationException)
+        {
+            // Another test added its key meanwhile.
+        }
     }
 
     [Theory]
