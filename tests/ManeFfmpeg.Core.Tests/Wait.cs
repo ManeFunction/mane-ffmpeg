@@ -6,12 +6,13 @@ internal static class Wait
     public static Task Until(Func<bool> condition, string what) => Until(condition, what, null);
 
     /// <summary>
-    /// Polls <paramref name="condition"/> for up to 5 seconds; on a timeout the message ends with what
-    /// <paramref name="state"/> reports then (the values the condition looked at).
+    /// Polls <paramref name="condition"/> for up to <paramref name="timeout"/> (5 seconds by default); on a timeout the
+    /// message ends with what <paramref name="state"/> reports then (the values the condition looked at).
     /// </summary>
-    public static async Task Until(Func<bool> condition, string what, Func<string>? state)
+    public static async Task Until(Func<bool> condition, string what, Func<string>? state, TimeSpan? timeout = null)
     {
-        for (var i = 0; i < 100; i++)
+        var polls = (int)((timeout ?? TimeSpan.FromSeconds(5)) / TimeSpan.FromMilliseconds(50));
+        for (var i = 0; i < polls; i++)
         {
             if (condition())
                 return;

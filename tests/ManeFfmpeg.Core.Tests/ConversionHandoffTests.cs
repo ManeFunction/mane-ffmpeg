@@ -52,6 +52,9 @@ public sealed class ConversionHandoffTests : IDisposable
         return result;
     }
 
+    // Synchronous on purpose: the mutex belongs to the thread that led, and an await could resume this test on another
+    // thread, where Dispose can't release it.
+#pragma warning disable xUnit1031
     [Fact]
     public void Later_copies_hand_their_files_to_the_first_one()
     {
@@ -101,4 +104,5 @@ public sealed class ConversionHandoffTests : IDisposable
             return again is not null;
         }));
     }
+#pragma warning restore xUnit1031
 }

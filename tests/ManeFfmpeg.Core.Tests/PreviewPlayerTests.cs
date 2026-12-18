@@ -227,6 +227,8 @@ public class PreviewPlayerTests(FfmpegFixture media) : IClassFixture<FfmpegFixtu
             [new SourceMedia { Id = "t", Path = media.Tone }]) { AudioTrack = [TrackClip.Create("t", TimeSpan.FromSeconds(15), TimeSpan.Zero, TimeSpan.FromSeconds(3))] };
         var url = TimelineEdl.Build(state, media2, silence)!;
 
+        // Loading or seeking this far into the cue-less WebM decodes from its start: a busy CI runner has taken over 5 s.
+        var seekTime = TimeSpan.FromSeconds(15);
         foreach (var seekFirst in new[] { false, true })
         {
             var wav = Path.Combine(media.Directory, $"aligned-{Guid.NewGuid():N}.wav");
@@ -238,10 +240,10 @@ public class PreviewPlayerTests(FfmpegFixture media) : IClassFixture<FfmpegFixtu
             if (seekFirst)
             {
                 // A click on the ruler while paused, then play.
-                await Wait.Until(() => player.Mpv.GetString("seeking") == "no" && Near(player.Mpv.GetDouble("time-pos"), 2), "the first position");
+                await Wait.Until(() => player.Mpv.GetString("seeking") == "no" && Near(player.Mpv.GetDouble("time-pos"), 2), "the first position", () => State(player), seekTime);
                 player.Seek(TimeSpan.FromSeconds(13.2));
             }
-            await Wait.Until(() => player.Mpv.GetString("seeking") == "no" && Near(player.Mpv.GetDouble("time-pos"), 13.2), "13.2 s");
+            await Wait.Until(() => player.Mpv.GetString("seeking") == "no" && Near(player.Mpv.GetDouble("time-pos"), 13.2), $"13.2 s{(seekFirst ? " after a seek" : "")}", () => State(player), seekTime);
             player.Paused = false;
             await Wait.Until(() => player.Mpv.GetString("lavfi-complex")?.Contains("atrim=start=13.2,") == true, "the mix cut at 13.2 s");
             await Wait.Until(() => player.Mpv.GetDouble("time-pos") > 16.6, "playing past 16.6 s");

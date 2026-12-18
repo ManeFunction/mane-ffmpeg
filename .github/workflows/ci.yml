@@ -52,3 +52,5 @@ jobs:
         with:
           name: test-results-${{ matrix.os }}
           path: TestResults/
+          # Only a hang leaves a dump; an ordinary failure has nothing to upload.
+          if-no-files-found: ignore

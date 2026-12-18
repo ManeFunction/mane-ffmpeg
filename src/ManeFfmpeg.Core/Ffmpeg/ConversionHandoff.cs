@@ -143,7 +143,7 @@ public sealed class ConversionHandoff : IDisposable
                 // Wait for the other copy to read the answer and hang up, so closing doesn't drop it.
                 using var wait = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 wait.CancelAfter(TimeSpan.FromSeconds(5));
-                await server.ReadAsync(new byte[1], wait.Token);
+                await server.ReadAtLeastAsync(new byte[1], 1, throwOnEndOfStream: false, wait.Token);
             }
             catch (Exception ex) when (ex is IOException or OperationCanceledException or EndOfStreamException)
             {
