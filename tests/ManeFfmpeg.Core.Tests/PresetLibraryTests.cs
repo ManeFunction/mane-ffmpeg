@@ -9,6 +9,8 @@ public class PresetLibraryTests
 {
     private sealed class FakeQuickActions : IQuickActions
     {
+        public string MenuName => "Quick Actions";
+        public string HowToUse => "Right-click videos → this preset's name";
         public Dictionary<string, string> Installed { get; } = [];
         public List<string> Calls { get; } = [];
         public bool Broken { get; set; }

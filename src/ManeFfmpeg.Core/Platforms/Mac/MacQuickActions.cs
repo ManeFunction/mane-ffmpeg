@@ -23,13 +23,17 @@ public sealed class MacQuickActions(string servicesDirectory, Func<string, strin
     /// <summary>The Info.plist key that marks a workflow as this app's and names its preset.</summary>
     internal const string PresetKey = "ManeFfmpegPresetId";
 
+    public string MenuName => "Quick Actions";
+
+    public string HowToUse => "Right-click videos in Finder → Quick Actions → this preset's name";
+
     public bool IsInstalled(string presetId) => WorkflowsOf(presetId).Any();
 
     public void Install(Preset preset)
     {
         var existing = WorkflowsOf(preset.Id).ToList();
         var previousName = existing.Select(MenuNameOf).FirstOrDefault(n => n is not null);
-        var (path, name) = FreePath(MenuName(preset.Name), existing);
+        var (path, name) = FreePath(MenuItemName(preset.Name), existing);
         var contents = Path.Combine(path, "Contents");
         Directory.CreateDirectory(contents);
         var icon = IconFor(preset.Kind);
@@ -81,7 +85,7 @@ public sealed class MacQuickActions(string servicesDirectory, Func<string, strin
     /// The menu item: the preset's name on one line. Finder shows a ":" in a file name as "/" (and the other way round),
     /// so a ":" can't be shown and becomes "-".
     /// </summary>
-    internal static string MenuName(string presetName)
+    internal static string MenuItemName(string presetName)
     {
         var name = IQuickActions.OneLine(presetName).Replace(':', '-').TrimStart('.').Trim();
         return name.Length > 0 ? name : "Mane FFmpeg";

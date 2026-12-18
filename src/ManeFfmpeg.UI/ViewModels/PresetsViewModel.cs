@@ -14,7 +14,6 @@ public sealed partial class PresetsViewModel : ViewModelBase
 {
     private readonly AppServices _app = AppServices.Instance;
     private readonly PresetLibrary _library;
-    private readonly IQuickActions? _quickActions;
     private bool _loading;
     private bool _reloading;
 
@@ -28,7 +27,6 @@ public sealed partial class PresetsViewModel : ViewModelBase
     /// <param name="quickActions">The file manager's menu of presets, or null where the platform has none (the button is hidden).</param>
     public PresetsViewModel(IQuickActions? quickActions)
     {
-        _quickActions = quickActions;
         _library = new PresetLibrary(_app.Presets, quickActions);
         Reload(null);
     }
@@ -41,13 +39,13 @@ public sealed partial class PresetsViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(QuickActionText))]
     public partial bool IsQuickAction { get; private set; }
 
-    private string MenuName => _quickActions?.MenuName ?? "Quick Actions";
+    // Both are only shown with the button, so where there's no menu they're empty.
+    public string QuickActionText => _library.QuickActions is not { } q ? ""
+        : IsQuickAction ? $"Remove from {q.MenuName}" : $"Add to {q.MenuName}";
 
-    public string QuickActionText => IsQuickAction ? $"Remove from {MenuName}" : $"Add to {MenuName}";
-
-    public string QuickActionHint => _quickActions is null ? "" : IsAudio
-        ? $"{_quickActions.HowToUse} saves their audio with it, next to each video."
-        : $"{_quickActions.HowToUse} converts each whole video with it, next to the original.";
+    public string QuickActionHint => _library.QuickActions is not { } q ? "" : IsAudio
+        ? $"{q.HowToUse} saves their audio with it, next to each video."
+        : $"{q.HowToUse} converts each whole video with it, next to the original.";
 
     /// <summary>The presets of the open tab.</summary>
     public ObservableCollection<Preset> Presets { get; } = [];

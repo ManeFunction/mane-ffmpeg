@@ -217,6 +217,8 @@ public class PresetsViewModelTests
 
     private sealed class FakeQuickActions : IQuickActions
     {
+        public string MenuName => "Quick Actions";
+        public string HowToUse => "Right-click videos → this preset's name";
         public Dictionary<string, string> Installed { get; } = [];
         public bool IsInstalled(string presetId) => Installed.ContainsKey(presetId);
         public void Install(Preset preset) => Installed[preset.Id] = preset.Name;

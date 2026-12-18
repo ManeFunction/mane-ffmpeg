@@ -10,10 +10,10 @@ namespace ManeFfmpeg.Core.Platforms;
 public interface IQuickActions
 {
     /// <summary>The menu, as the presets window's button names it: "Add to Quick Actions".</summary>
-    string MenuName => "Quick Actions";
+    string MenuName { get; }
 
     /// <summary>How to choose a preset's item, said before what it does: "… → this preset's name converts …".</summary>
-    string HowToUse => "Right-click videos in Finder → Quick Actions → this preset's name";
+    string HowToUse { get; }
 
     /// <summary>Whether <paramref name="presetId"/> has a Quick Action.</summary>
     bool IsInstalled(string presetId);

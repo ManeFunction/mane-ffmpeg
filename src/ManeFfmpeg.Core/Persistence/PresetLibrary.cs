@@ -13,6 +13,9 @@ public sealed class PresetLibrary(PresetStore store, IQuickActions? quickActions
 {
     public PresetStore Store => store;
 
+    /// <summary>The file manager's menu of presets, or null where the platform has none.</summary>
+    public IQuickActions? QuickActions => quickActions;
+
     public bool HasQuickActions => quickActions is not null;
 
     public bool HasQuickAction(string presetId) => quickActions?.IsInstalled(presetId) == true;
