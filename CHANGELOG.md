@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [3.2.0] - 2026-12-16
+## [3.2.0] - 2026-12-18
 
 Convert videos with a preset straight from the right-click menu of Linux file managers and Windows Explorer.
 
