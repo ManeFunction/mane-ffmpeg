@@ -83,8 +83,9 @@ public sealed partial class LinuxPlatform
         """;
 
     /// <summary>
-    /// Quotes a path for a desktop entry's Exec key: " ` $ \ are escaped inside the quotes, then backslashes once
-    /// more for the string value, and % is doubled.
+    /// Quotes an argument for a desktop entry's Exec key: " ` $ \ are escaped inside the quotes, then backslashes once
+    /// more for the string value, line breaks are written as \n and \r (a raw one would end the key and start another),
+    /// and % is doubled.
     /// </summary>
     internal static string ExecArgument(string path)
     {
@@ -95,7 +96,7 @@ public sealed partial class LinuxPlatform
                 quoted.Append('\\');
             quoted.Append(c);
         }
-        return quoted.Append('"').ToString().Replace("\\", @"\\").Replace("%", "%%");
+        return quoted.Append('"').ToString().Replace("\\", @"\\").Replace("\n", @"\n").Replace("\r", @"\r").Replace("%", "%%");
     }
 
     /// <summary>A mimeapps.list without the lines that set handlers for <paramref name="mimeType"/>.</summary>

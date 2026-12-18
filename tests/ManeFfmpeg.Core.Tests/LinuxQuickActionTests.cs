@@ -110,6 +110,24 @@ public sealed class LinuxQuickActionTests : IDisposable
     }
 
     [UnixFact]
+    public void A_line_break_in_an_id_stays_inside_each_items_command()
+    {
+        var hostile = Preset.Share with { Id = "x\nExec=touch /tmp/pwned\r\nX-Foo=" };
+        var actions = Actions(nautilus: false, caja: false);
+        actions.Install(hostile);
+
+        foreach (var file in Directory.GetFiles(Dolphin).Concat(Directory.GetFiles(Nemo)))
+        {
+            var lines = File.ReadAllLines(file);
+            Assert.Single(lines, l => l.StartsWith("Exec=", StringComparison.Ordinal));
+            Assert.DoesNotContain(lines, l => l.StartsWith("X-Foo=", StringComparison.Ordinal));
+        }
+        Assert.Contains("Exec=\"/opt/Mane FFmpeg/ManeFfmpeg\" \"--quick-action\" \"x\\nExec=touch /tmp/pwned\\r\\nX-Foo=\" %F",
+            File.ReadAllText(Assert.Single(Directory.GetFiles(Dolphin))));
+        Assert.True(actions.IsInstalled(hostile.Id));
+    }
+
+    [UnixFact]
     public void The_hint_names_the_installed_file_managers()
     {
         Assert.Equal("Right-click videos in Files (Scripts → Mane FFmpeg) → this preset's name",

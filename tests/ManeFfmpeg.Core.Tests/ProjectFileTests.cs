@@ -89,6 +89,7 @@ public class LinuxProjectFileTests
     [InlineData("/home/a b/Mane FFmpeg/ManeFfmpeg", "\"/home/a b/Mane FFmpeg/ManeFfmpeg\"")]
     [InlineData("/x/$HOME`id`/100%/ManeFfmpeg", "\"/x/\\\\$HOME\\\\`id\\\\`/100%%/ManeFfmpeg\"")]
     [InlineData("/x/a\\b\"c", "\"/x/a\\\\\\\\b\\\\\"c\"")]
+    [InlineData("a\nExec=b\r", "\"a\\nExec=b\\r\"")]
     public void Quotes_the_executable_for_a_desktop_entry(string path, string expected) =>
         Assert.Equal(expected, LinuxPlatform.ExecArgument(path));
 
