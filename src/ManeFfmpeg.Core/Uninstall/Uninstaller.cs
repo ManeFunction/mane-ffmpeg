@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Reflection;
 using ManeFfmpeg.Core.Persistence;
 using ManeFfmpeg.Core.Platforms;
 using ManeFfmpeg.Core.Updates;
@@ -68,12 +69,17 @@ public sealed class Uninstaller(
     /// be deleted while they run.
     /// </summary>
     public IReadOnlyList<int> OtherCopies() =>
-        (runningCopies ?? ProcessesNamedLikeThisOne)().Where(id => !self.Contains(id)).ToList();
+        (runningCopies ?? RunningAppProcesses)().Where(id => !self.Contains(id)).ToList();
 
-    private static IReadOnlyList<int> ProcessesNamedLikeThisOne()
+    /// <summary>
+    /// Processes of the app's executable, by name. Not this process's own name: run as <c>dotnet ManeFfmpeg.dll</c>,
+    /// that is "dotnet", and every build server and language server would count as a copy. Copies run that way aren't
+    /// found, which only matters while developing.
+    /// </summary>
+    private static IReadOnlyList<int> RunningAppProcesses()
     {
-        using var current = Process.GetCurrentProcess();
-        var copies = Process.GetProcessesByName(current.ProcessName);
+        var name = Assembly.GetEntryAssembly()?.GetName().Name ?? "ManeFfmpeg";
+        var copies = Process.GetProcessesByName(name);
         try
         {
             return copies.Select(p => p.Id).ToList();
