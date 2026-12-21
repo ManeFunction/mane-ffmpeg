@@ -142,17 +142,17 @@ public sealed partial class WindowsPlatform
         return script;
     }
 
-    public void StartUpdateScript(string script)
+    public void StartDetachedScript(string script)
     {
-        using var _ = Process.Start(UpdateScriptStart(script)) ?? throw new IOException("Couldn't start the update script.");
+        using var _ = Process.Start(DetachedScriptStart(script)) ?? throw new IOException("Couldn't start the script that finishes after the app quits.");
     }
 
     /// <summary>
-    /// How the update script starts. Not in this process's current folder: started from Explorer, that is the app's own
-    /// folder, and Windows won't rename a folder that a running process has as its current one, so the script would
-    /// block the very swap it makes.
+    /// How a script that runs after the app quits starts. Not in this process's current folder: started from Explorer,
+    /// that is the app's own folder, and Windows won't rename or delete a folder that a running process has as its
+    /// current one, so the script would block the very swap or removal it makes.
     /// </summary>
-    internal static ProcessStartInfo UpdateScriptStart(string script)
+    internal static ProcessStartInfo DetachedScriptStart(string script)
     {
         var start = new ProcessStartInfo(WindowsPowerShell)
         {

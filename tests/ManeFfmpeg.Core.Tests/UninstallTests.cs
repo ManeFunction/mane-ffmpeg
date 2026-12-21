@@ -313,7 +313,7 @@ internal sealed class FakeUninstall : IUninstallSupport
         return Path.Combine(directory, "uninstall.sh");
     }
 
-    public void StartUpdateScript(string script)
+    public void StartDetachedScript(string script)
     {
         if (StartFails is { } failure)
             throw failure;

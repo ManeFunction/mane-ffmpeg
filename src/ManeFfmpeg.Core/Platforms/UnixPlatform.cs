@@ -345,10 +345,10 @@ public abstract partial class UnixPlatform : IPlatform, IUninstallSupport
         return script;
     }
 
-    public void StartUpdateScript(string script)
+    public void StartDetachedScript(string script)
     {
         var start = new ProcessStartInfo("/bin/sh") { UseShellExecute = false };
         start.ArgumentList.Add(script);
-        using var _ = Process.Start(start) ?? throw new IOException("Couldn't start the update script.");
+        using var _ = Process.Start(start) ?? throw new IOException("Couldn't start the script that finishes after the app quits.");
     }
 }

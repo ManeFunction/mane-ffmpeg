@@ -141,7 +141,7 @@ public static class UpdateInstaller
         var plan = new UpdatePlan(installed, update.Staged, update.Version, waitFor, relaunch, reopen, LogPath, CleanUp: WorkDirectory);
         var script = Platform.Current.WriteUpdateScript(WorkDirectory, plan);
         AppLog.Write($"Update: installing {update.Version.ToString(3)} after quitting (relaunch: {relaunch}); log in {LogPath}");
-        Platform.Current.StartUpdateScript(script);
+        Platform.Current.StartDetachedScript(script);
     }
 
     private static bool IsWritable(string directory)

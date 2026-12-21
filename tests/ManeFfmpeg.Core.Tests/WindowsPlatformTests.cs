@@ -186,7 +186,7 @@ public class WindowsPlatformTests
         var plan = new UpdatePlan(Installed, staged ?? Staged, new Version(1, 2, 3), waitFor ?? [], Relaunch: false, Reopen: [], Log,
             CleanUp: Path.Combine(_dir, "work"));
         var script = Windows.WriteUpdateScript(Path.Combine(_dir, "script"), plan);
-        var start = WindowsPlatform.UpdateScriptStart(script);
+        var start = WindowsPlatform.DetachedScriptStart(script);
         await Cli.Wrap(start.FileName).WithArguments(start.ArgumentList).WithWorkingDirectory(workingDirectory ?? start.WorkingDirectory)
             .WithValidation(CommandResultValidation.None).ExecuteBufferedAsync();
         return File.ReadAllText(Log);
@@ -227,7 +227,7 @@ public class WindowsPlatformTests
     /// </summary>
     [WindowsFact]
     public void The_update_script_starts_outside_the_app_folder() =>
-        Assert.Equal(Environment.SystemDirectory, WindowsPlatform.UpdateScriptStart(@"C:\x\apply-update.ps1").WorkingDirectory);
+        Assert.Equal(Environment.SystemDirectory, WindowsPlatform.DetachedScriptStart(@"C:\x\apply-update.ps1").WorkingDirectory);
 
     /// <summary>The tester's case: the script runs with the app folder as its current one, so the folder can't be renamed.</summary>
     [WindowsFact]

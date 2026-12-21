@@ -124,7 +124,7 @@ public sealed class Uninstaller(
     }
 
     /// <summary>Starts the script from <see cref="PrepareAsync"/>; the caller quits next. Throws when it can't start.</summary>
-    private void Start(PreparedUninstall prepared) => platform.StartUpdateScript(prepared.Script);
+    private void Start(PreparedUninstall prepared) => platform.StartDetachedScript(prepared.Script);
 
     /// <summary>
     /// The whole uninstall, for either front end: refuses while another copy runs, asks, gets the app ready to quit,

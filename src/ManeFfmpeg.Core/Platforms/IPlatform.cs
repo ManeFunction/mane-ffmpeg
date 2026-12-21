@@ -175,8 +175,11 @@ public interface IPlatform
     /// <summary>Writes the script that swaps the update in (see <see cref="UpdatePlan"/>) and returns its path.</summary>
     string WriteUpdateScript(string directory, UpdatePlan plan);
 
-    /// <summary>Starts the script from <see cref="WriteUpdateScript"/> in the background; it outlives this process.</summary>
-    void StartUpdateScript(string script);
+    /// <summary>
+    /// Starts a script that runs after the app has quit (<see cref="WriteUpdateScript"/>,
+    /// <see cref="IUninstallSupport.WriteUninstallScript"/>) in the background; it outlives this process.
+    /// </summary>
+    void StartDetachedScript(string script);
 
     // Quick Actions
 

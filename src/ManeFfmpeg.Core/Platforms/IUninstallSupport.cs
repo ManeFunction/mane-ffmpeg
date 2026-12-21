@@ -22,5 +22,5 @@ public interface IUninstallSupport
     string WriteUninstallScript(string directory, UninstallPlan plan);
 
     /// <summary>Starts a script from <see cref="WriteUninstallScript"/> in the background; it outlives this process.</summary>
-    void StartUpdateScript(string script);
+    void StartDetachedScript(string script);
 }
