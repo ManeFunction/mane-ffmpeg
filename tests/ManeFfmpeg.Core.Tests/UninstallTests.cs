@@ -119,7 +119,8 @@ public class UninstallPlanTests
     [Fact]
     public void A_mac_copy_goes_with_its_state_and_preferences()
     {
-        var paths = new MacPlatform().UninstallDataPaths(keepSettings: false);
+        // Path.Combine joins with a backslash on Windows, so compare with forward slashes everywhere.
+        var paths = new MacPlatform().UninstallDataPaths(keepSettings: false).Select(p => p.Replace('\\', '/'));
         Assert.Contains(paths, p => p.EndsWith("Saved Application State/com.manefunction.maneffmpeg.savedState", StringComparison.Ordinal));
         Assert.Contains(paths, p => p.EndsWith("Preferences/com.manefunction.maneffmpeg.plist", StringComparison.Ordinal));
     }
