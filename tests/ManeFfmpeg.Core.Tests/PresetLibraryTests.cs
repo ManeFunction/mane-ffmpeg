@@ -82,7 +82,16 @@ public class PresetLibraryTests
         library.SetQuickAction(Preset.Share, on: true);
         actions.Broken = true;
         Assert.Contains("read-only", library.SetQuickAction(Preset.ForStorage, on: true));
-        library.Delete(Preset.Share.Id);
+        // A failed rename or removal is reported, and the preset is changed anyway.
+        var renameError = library.Save(Preset.Share with { Name = "my share" });
+        Assert.Contains("“my share”", renameError);
+        Assert.Contains("read-only", renameError);
+        Assert.Equal("my share", library.Store.Find(Preset.Share.Id)!.Name);
+        Assert.Contains("read-only", library.RestoreBuiltIns());
+        Assert.Equal(Preset.Share.Name, library.Store.Find(Preset.Share.Id)!.Name);
+        var deleteError = library.Delete(Preset.Share.Id);
+        Assert.Contains("busy", deleteError);
+        Assert.Contains("Quick Actions", deleteError);
         Assert.Null(library.Store.Find(Preset.Share.Id));
         Assert.Null(new PresetLibrary(TempStore(), null).SetQuickAction(Preset.Share, on: true));
     }

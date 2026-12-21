@@ -17,7 +17,7 @@ public sealed partial class PresetsViewModel : ViewModelBase
     private bool _loading;
     private bool _reloading;
 
-    /// <summary>Why adding or removing the selected preset's Quick Action failed; shown with the warnings.</summary>
+    /// <summary>Why the last change to the presets' menu items failed (add, remove, rename, delete); shown with the warnings.</summary>
     private string? _quickActionError;
 
     public PresetsViewModel() : this(Platform.Current.QuickActions)
@@ -245,8 +245,9 @@ public sealed partial class PresetsViewModel : ViewModelBase
         if (Selected is not { } preset)
             return;
         var updated = Edited(preset);
-        _library.Save(updated);
+        var error = _library.Save(updated);
         Reload(updated.Id);
+        ShowQuickActionError(error);
     }
 
     /// <summary><paramref name="preset"/> with the editor's fields, trimmed and defaulted as they're saved.</summary>
@@ -263,8 +264,18 @@ public sealed partial class PresetsViewModel : ViewModelBase
     {
         if (!HasQuickActions || Selected is not { } preset)
             return;
-        _quickActionError = _library.SetQuickAction(preset, on: !IsQuickAction);
+        var error = _library.SetQuickAction(preset, on: !IsQuickAction);
         IsQuickAction = _library.HasQuickAction(preset.Id);
+        ShowQuickActionError(error);
+    }
+
+    /// <summary>
+    /// Shows why a menu item couldn't be changed. Called after the list is reloaded, since selecting a preset clears
+    /// the message.
+    /// </summary>
+    private void ShowQuickActionError(string? error)
+    {
+        _quickActionError = error;
         Analyze();
     }
 
@@ -305,10 +316,11 @@ public sealed partial class PresetsViewModel : ViewModelBase
         if (Selected is not { } preset)
             return;
         var index = Presets.IndexOf(preset);
-        _library.Delete(preset.Id);
+        var error = _library.Delete(preset.Id);
         Reload(Presets.ElementAtOrDefault(Math.Max(0, index - 1))?.Id);
         if (index > 0 && index - 1 < Presets.Count)
             Selected = Presets[index - 1];
+        ShowQuickActionError(error);
     }
 
     private bool CanMoveUp() => Selected is not null && Presets.IndexOf(Selected) > 0;
@@ -337,7 +349,8 @@ public sealed partial class PresetsViewModel : ViewModelBase
             return;
         if (!await ResolveEditsAsync())
             return;
-        _library.RestoreBuiltIns();
+        var error = _library.RestoreBuiltIns();
         Reload(Selected?.Id);
+        ShowQuickActionError(error);
     }
 }

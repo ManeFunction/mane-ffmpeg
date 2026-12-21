@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- The presets window now warns when a preset's Quick Action or right-click menu item couldn't be renamed with the
+  preset or removed when the preset was deleted. Before, the preset changed and the old menu item stayed with no
+  warning; the error only went to the log.
+
 ## [3.2.1] - 2026-12-18
 ### Fixed
 - Linux: a preset whose id has a line break no longer breaks its Dolphin and Nemo right-click menu entries, or adds

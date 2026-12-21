@@ -221,8 +221,21 @@ public class PresetsViewModelTests
         public string HowToUse => "Right-click videos → this preset's name";
         public Dictionary<string, string> Installed { get; } = [];
         public bool IsInstalled(string presetId) => Installed.ContainsKey(presetId);
-        public void Install(Preset preset) => Installed[preset.Id] = preset.Name;
-        public void Remove(string presetId) => Installed.Remove(presetId);
+        public bool Broken { get; set; }
+
+        public void Install(Preset preset)
+        {
+            if (Broken)
+                throw new UnauthorizedAccessException("read-only");
+            Installed[preset.Id] = preset.Name;
+        }
+
+        public void Remove(string presetId)
+        {
+            if (Broken)
+                throw new IOException("busy");
+            Installed.Remove(presetId);
+        }
     }
 
     [Fact]
@@ -259,5 +272,31 @@ public class PresetsViewModelTests
         vm.ToggleQuickActionCommand.Execute(null);
         vm.DeleteCommand.Execute(null);
         Assert.Empty(actions.Installed);
+    }
+
+    [Fact]
+    public void A_menu_item_that_cant_be_renamed_or_removed_is_shown_in_the_warnings()
+    {
+        var actions = new FakeQuickActions();
+        var vm = new PresetsViewModel(actions);
+        vm.AddCommand.Execute(null);
+        var id = vm.Selected!.Id;
+        vm.ToggleQuickActionCommand.Execute(null);
+        actions.Broken = true;
+
+        vm.Name = "Renamed";
+        vm.SaveCommand.Execute(null);
+        Assert.Equal("Renamed", vm.Selected!.Name);
+        Assert.Contains("rename “New preset” to “Renamed”", vm.Warnings);
+        Assert.Contains("read-only", vm.Warnings);
+
+        vm.DeleteCommand.Execute(null);
+        Assert.DoesNotContain(vm.Presets, p => p.Id == id);
+        Assert.Contains("remove “Renamed” from Quick Actions", vm.Warnings);
+        Assert.Contains("busy", vm.Warnings);
+
+        // Selecting another preset clears the message.
+        vm.ListSelection = vm.Presets.First(p => p != vm.Selected);
+        Assert.DoesNotContain("busy", vm.Warnings);
     }
 }
