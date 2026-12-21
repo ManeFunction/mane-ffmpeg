@@ -290,7 +290,10 @@ public sealed class PreviewPlayer : IDisposable
         // ApplyTracks builds the new file's graph once it has loaded.
         _mix.OnLoad(start);
         Mpv.SetString("start", TimeFormat.Seconds(start));
-        _entry = Mpv.LoadFile(target);
+        // A small file can finish loading before LoadFile has returned its id; with no context to post to,
+        // OnFileLoaded runs on mpv's event thread and waits here until the id is known.
+        lock (_gate)
+            _entry = Mpv.LoadFile(target);
     }
 
     /// <summary>Seeks exactly, paced so each seek finishes and shows its frame before the next (<see cref="SeekPacer"/>).</summary>
@@ -344,11 +347,13 @@ public sealed class PreviewPlayer : IDisposable
     private void OnFileLoaded(long entry)
     {
         // A file replaced before it finished loading: the current one's events are still to come.
-        if (entry != _entry)
-            return;
         // Events come in mpv's order, so every report from the replaced file arrived before this one.
         lock (_gate)
+        {
+            if (entry != _entry)
+                return;
             _loading = false;
+        }
         Mpv.SetDouble("audio-delay", 0);
         Mpv.SetString("start", "none");
         ApplyTracks();
@@ -356,8 +361,9 @@ public sealed class PreviewPlayer : IDisposable
 
     private void OnFileFailed(long entry, string error)
     {
-        if (entry != _entry)
-            return;
+        lock (_gate)
+            if (entry != _entry)
+                return;
         AppLog.Write($"Preview couldn't play the {(_timeline ? "timeline" : "source")}: {error}");
         _seeks.Reset();
         lock (_gate)

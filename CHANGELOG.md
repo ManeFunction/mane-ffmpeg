@@ -19,6 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - The presets window now warns when a preset's Quick Action or right-click menu item couldn't be renamed with the
   preset or removed when the preset was deleted. Before, the preset changed and the old menu item stayed with no
   warning; the error only went to the log.
+- The preview no longer misses the end of loading a small file that opens before mpv has reported its playlist
+  entry. When that happened, the preview played the file's first audio stream instead of the chosen one, and stayed
+  marked as still loading.
 
 ## [3.2.1] - 2026-12-18
 ### Fixed
