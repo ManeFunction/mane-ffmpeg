@@ -94,7 +94,7 @@ public sealed class Uninstaller(
     /// The script gives up when the app hasn't quit within a minute, so the caller starts it with <see cref="Start"/>
     /// only once nothing waits on the user any more, just before quitting.
     /// </remarks>
-    public async Task<PreparedUninstall> PrepareAsync(bool keepSettings)
+    private async Task<PreparedUninstall> PrepareAsync(bool keepSettings)
     {
         var app = AppPath;
         AppLog.Write($"Uninstall: starting (keep settings: {keepSettings}, app: {app ?? "not a release package"}); log in {LogPath}");
@@ -124,7 +124,84 @@ public sealed class Uninstaller(
     }
 
     /// <summary>Starts the script from <see cref="PrepareAsync"/>; the caller quits next. Throws when it can't start.</summary>
-    public void Start(PreparedUninstall prepared) => platform.StartUpdateScript(prepared.Script);
+    private void Start(PreparedUninstall prepared) => platform.StartUpdateScript(prepared.Script);
+
+    /// <summary>
+    /// The whole uninstall, for either front end: refuses while another copy runs, asks, gets the app ready to quit,
+    /// removes the system entries and writes the script, tells the user what stayed, and only then starts the script
+    /// and quits. Returns whether the script started; when it returns false, nothing was removed unless
+    /// <see cref="IUninstallFrontEnd.FailedAsync"/> said so.
+    /// </summary>
+    public async Task<bool> RunAsync(IUninstallFrontEnd frontEnd)
+    {
+        if (OtherCopies().Count > 0)
+        {
+            await frontEnd.RefuseAsync();
+            return false;
+        }
+        if (await frontEnd.ConfirmAsync(this) is not { } keepSettings)
+            return false;
+        if (!await frontEnd.ReadyToQuitAsync())
+        {
+            AppLog.Write("Uninstall: cancelled while getting ready to quit");
+            return false;
+        }
+        PreparedUninstall prepared;
+        try
+        {
+            prepared = await PrepareAsync(keepSettings);
+        }
+        catch (Exception ex)
+        {
+            return await FailedAsync(frontEnd, ex);
+        }
+        await frontEnd.FinishAsync(prepared.Problems, LogPath);
+        try
+        {
+            Start(prepared);
+        }
+        catch (Exception ex)
+        {
+            return await FailedAsync(frontEnd, ex);
+        }
+        frontEnd.Quit();
+        return true;
+    }
+
+    private static async Task<bool> FailedAsync(IUninstallFrontEnd frontEnd, Exception ex)
+    {
+        AppLog.Write($"Uninstall: couldn't start: {ex}");
+        await frontEnd.FailedAsync(ex.Message);
+        return false;
+    }
+}
+
+/// <summary>What the terminal and the Settings window each do for <see cref="Uninstaller.RunAsync"/>.</summary>
+public interface IUninstallFrontEnd
+{
+    /// <summary>Another copy of the app runs: says to quit it first. Nothing is removed.</summary>
+    Task RefuseAsync();
+
+    /// <summary>
+    /// Asks whether to keep the presets and settings and whether to go ahead, showing <see cref="Uninstaller.Describe"/>;
+    /// returns whether to keep them, or null to remove nothing.
+    /// </summary>
+    Task<bool?> ConfirmAsync(Uninstaller uninstaller);
+
+    /// <summary>Gets the app ready to quit (every window agrees to close); false removes nothing.</summary>
+    Task<bool> ReadyToQuitAsync();
+
+    /// <summary>
+    /// The last moment with the user: shows what couldn't be removed and where the script logs. The script starts once
+    /// this returns, and gives up when the app hasn't quit within a minute, so nothing may wait on the user after it.
+    /// </summary>
+    Task FinishAsync(IReadOnlyList<string> problems, string logPath);
+
+    /// <summary>Says why uninstalling couldn't go on.</summary>
+    Task FailedAsync(string message);
+
+    /// <summary>Quits the app right away, so the script can delete it.</summary>
+    void Quit();
 }
 
 /// <summary>Whether uninstalling keeps the presets and settings, for <see cref="Uninstaller.Describe"/>.</summary>

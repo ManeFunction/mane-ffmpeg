@@ -203,41 +203,94 @@ public class UninstallPlanTests
     }
 }
 
-/// <summary><see cref="Uninstaller"/>'s order of work and its failures, over a fake platform.</summary>
+/// <summary><see cref="Uninstaller.RunAsync"/>'s order of work and its failures, over a fake platform and front end.</summary>
 public class UninstallerTests
 {
-    [Fact]
-    public async Task A_failing_step_still_runs_the_others_and_writes_the_script()
+    private sealed class FrontEnd(bool? keep = true, bool ready = true) : IUninstallFrontEnd
     {
-        var platform = new FakeUninstall
-        {
-            Steps = [new("Broken entry", () => throw new IOException("denied")), new("Menu items", () => { })],
-        };
-        var prepared = await FakeUninstall.Uninstaller(platform, installed: "/opt/app", self: [7]).PrepareAsync(keepSettings: true);
+        public List<string> Calls { get; } = [];
 
-        Assert.Equal(["Not removed: Broken entry (denied)"], prepared.Problems);
-        var plan = Assert.Single(platform.Plans);
-        Assert.Equal("/opt/app", plan.App);
-        Assert.Equal([7], plan.WaitFor);
-        Assert.Contains(Persistence.AppPaths.TempDirectory, plan.Remove);
-        Assert.Empty(platform.Started);
+        public Task RefuseAsync() => Record("refuse");
+        public Task<bool?> ConfirmAsync(Uninstaller uninstaller) => Record("confirm").ContinueWith(_ => keep);
+        public Task<bool> ReadyToQuitAsync() => Record("ready").ContinueWith(_ => ready);
+        public Task FinishAsync(IReadOnlyList<string> problems, string logPath) => Record($"finish {string.Join(", ", problems)}");
+        public Task FailedAsync(string message) => Record($"failed {message}");
+        public void Quit() => Calls.Add("quit");
+
+        private Task Record(string call)
+        {
+            Calls.Add(call);
+            return Task.CompletedTask;
+        }
     }
 
     [Fact]
-    public async Task Starts_the_script_it_wrote()
+    public async Task Starts_the_script_after_the_last_word_with_the_user_then_quits()
     {
         var platform = new FakeUninstall();
-        var uninstaller = FakeUninstall.Uninstaller(platform);
-        var prepared = await uninstaller.PrepareAsync(keepSettings: false);
-        uninstaller.Start(prepared);
-        Assert.Equal([prepared.Script], platform.Started);
+        var frontEnd = new FrontEnd();
+        var startedAtFinish = -1;
+        platform.OnStart = () => startedAtFinish = frontEnd.Calls.Count;
+
+        Assert.True(await FakeUninstall.Uninstaller(platform, self: [7]).RunAsync(frontEnd));
+
+        Assert.Equal(["confirm", "ready", "finish ", "quit"], frontEnd.Calls);
+        Assert.Equal(3, startedAtFinish);
+        Assert.Equal([7], Assert.Single(platform.Plans).WaitFor);
+        Assert.Single(platform.Started);
     }
 
     [Fact]
-    public void Other_copies_leave_out_this_process()
+    public async Task A_failing_step_still_runs_the_others_and_starts_the_script()
     {
-        var uninstaller = FakeUninstall.Uninstaller(new FakeUninstall(), self: [1, 2], running: [1, 2, 3]);
-        Assert.Equal([3], uninstaller.OtherCopies());
+        var ran = new List<string>();
+        var platform = new FakeUninstall
+        {
+            Steps = [new("Broken entry", () => throw new IOException("denied")), new("Menu items", () => ran.Add("menu"))],
+        };
+        var frontEnd = new FrontEnd(keep: true);
+
+        Assert.True(await FakeUninstall.Uninstaller(platform, installed: "/opt/app").RunAsync(frontEnd));
+
+        Assert.Equal(["menu"], ran);
+        Assert.Contains("finish Not removed: Broken entry (denied)", frontEnd.Calls);
+        var plan = Assert.Single(platform.Plans);
+        Assert.Equal("/opt/app", plan.App);
+        Assert.DoesNotContain("/config", plan.Remove);
+        Assert.Contains(Persistence.AppPaths.TempDirectory, plan.Remove);
+        Assert.Single(platform.Started);
+    }
+
+    [Fact]
+    public async Task A_script_that_cannot_start_is_reported_and_nothing_quits()
+    {
+        var platform = new FakeUninstall { StartFails = new IOException("no shell") };
+        var frontEnd = new FrontEnd();
+        Assert.False(await FakeUninstall.Uninstaller(platform).RunAsync(frontEnd));
+        Assert.Equal("failed no shell", frontEnd.Calls[^1]);
+        Assert.DoesNotContain("quit", frontEnd.Calls);
+    }
+
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task Removes_nothing_when_the_user_backs_out(bool confirmed, bool ready)
+    {
+        var platform = new FakeUninstall();
+        var frontEnd = new FrontEnd(keep: confirmed ? true : null, ready: ready);
+        Assert.False(await FakeUninstall.Uninstaller(platform).RunAsync(frontEnd));
+        Assert.Empty(platform.Plans);
+        Assert.DoesNotContain("quit", frontEnd.Calls);
+    }
+
+    [Fact]
+    public async Task Refuses_while_another_copy_runs()
+    {
+        var platform = new FakeUninstall();
+        var frontEnd = new FrontEnd();
+        Assert.False(await FakeUninstall.Uninstaller(platform, self: [1, 2], running: [1, 2, 3]).RunAsync(frontEnd));
+        Assert.Equal(["refuse"], frontEnd.Calls);
+        Assert.Empty(platform.Plans);
     }
 }
 
@@ -248,6 +301,7 @@ internal sealed class FakeUninstall : IUninstallSupport
     public List<UninstallPlan> Plans { get; } = [];
     public List<string> Started { get; } = [];
     public Exception? StartFails { get; init; }
+    public Action? OnStart { get; set; }
 
     public IReadOnlyList<UninstallStep> UninstallSteps => Steps;
     public IReadOnlyList<string> UninstallDataPaths(bool keepSettings) => keepSettings ? ["/cache"] : ["/config", "/cache"];
@@ -263,6 +317,7 @@ internal sealed class FakeUninstall : IUninstallSupport
     {
         if (StartFails is { } failure)
             throw failure;
+        OnStart?.Invoke();
         Started.Add(script);
     }
 
