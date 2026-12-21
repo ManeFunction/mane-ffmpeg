@@ -163,8 +163,9 @@ public class UninstallPlanTests
             var text = Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3);
             Assert.Contains("\r\n", text);
             Assert.Contains("foreach ($id in @(11, 22))", text);
-            Assert.Contains("Remove-Entry '" + Path.Combine(dir, "it''s config") + "'", text);
-            Assert.Contains($"Remove-Entry '{app}'", text);
+            Assert.Contains("Remove-WithRetry '" + Path.Combine(dir, "it''s config") + "'", text);
+            Assert.Contains($"Remove-WithRetry '{app}'", text);
+            Assert.Contains("not uninstalling.", text);
             Assert.Contains("Remove-Item -LiteralPath $PSCommandPath", text);
         }
         finally

@@ -1,5 +1,4 @@
 using System.Runtime.Versioning;
-using System.Text;
 using ManeFfmpeg.Core.Persistence;
 using Microsoft.Win32;
 
@@ -49,30 +48,19 @@ public sealed partial class WindowsPlatform
     public string WriteUninstallScript(string directory, UninstallPlan plan)
     {
         Directory.CreateDirectory(directory);
-        var removes = string.Join("\r\n", plan.Remove.Select(path => $"Remove-Entry {PowerShellQuote(path)}"));
+        var removes = string.Join("\r\n", plan.Remove.Select(path => $"Remove-WithRetry {PowerShellQuote(path)}"));
         var app = plan.App is { } installed
-            ? $"Remove-Entry {PowerShellQuote(Path.GetFullPath(installed).TrimEnd('\\', '/'))}"
+            ? $"Remove-WithRetry {PowerShellQuote(Path.GetFullPath(installed).TrimEnd('\\', '/'))}"
             : "Log \"This copy doesn't run from a release package; its files stay.\"";
         var script = Path.Combine(directory, "mane-ffmpeg-uninstall.ps1");
-        // Windows PowerShell reads a script without a byte order mark in the ANSI code page, which breaks non-ASCII paths.
-        File.WriteAllText(script, $$"""
+        WritePowerShellScript(script, $$"""
             # Written by Mane FFmpeg: deletes the app and its files once it has quit.
-            $ErrorActionPreference = 'Continue'
-            $log = {{PowerShellQuote(plan.Log)}}
-            function Log([string]$message) { Add-Content -LiteralPath $log -Value $message -Encoding UTF8 }
-            Log "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') Uninstalling Mane FFmpeg"
-
-            foreach ($id in @({{string.Join(", ", plan.WaitFor)}})) {
-              $running = Get-Process -Id $id -ErrorAction SilentlyContinue
-              if ($running -and -not $running.WaitForExit({{QuitWaitMilliseconds}})) {
-                Log "The app (pid $id) is still running; not uninstalling."
-                exit 1
-              }
-            }
+            {{AfterQuitPreamble(plan.Log, "Uninstalling Mane FFmpeg", plan.WaitFor, "uninstalling")}}
 
             $failed = $false
-            # Antivirus scanners and the indexer hold files open for a moment after the app quits.
-            function Remove-Entry([string]$path) {
+            # Antivirus scanners and the indexer hold files open for a moment after the app quits; unlike the update
+            # script's Remove-Entry, this one retries, logs and remembers a failure.
+            function Remove-WithRetry([string]$path) {
               if (-not (Test-Path -LiteralPath $path)) { return }
               for ($try = 1; $try -le 40; $try++) {
                 try {
@@ -92,7 +80,7 @@ public sealed partial class WindowsPlatform
             if ($failed) { Log "Uninstalled, except what's listed above." } else { Log "Uninstalled." }
             Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue
 
-            """.ReplaceLineEndings("\r\n"), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+            """);
         return script;
     }
 }

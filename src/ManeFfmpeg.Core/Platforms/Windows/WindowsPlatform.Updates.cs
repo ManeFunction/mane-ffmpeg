@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Runtime.Versioning;
-using System.Text;
 
 namespace ManeFfmpeg.Core.Platforms.Windows;
 
@@ -15,9 +14,6 @@ public sealed partial class WindowsPlatform
 {
     /// <summary>The file scripts/package-windows.sh puts next to the executable: this folder is a release package.</summary>
     public const string PackageMarker = ".mane-ffmpeg-package";
-
-    /// <summary>How long the script waits for the app to quit before it gives up.</summary>
-    private const int QuitWaitMilliseconds = 60_000;
 
     public string UpdateAssetExtension => ".zip";
     public string UpdateStagedName => "Mane FFmpeg";
@@ -52,26 +48,13 @@ public sealed partial class WindowsPlatform
                 : "Start-Process -FilePath (Join-Path $installed 'ManeFfmpeg.exe') -WorkingDirectory $installed";
 
         var script = Path.Combine(directory, "apply-update.ps1");
-        // Windows PowerShell reads a script without a byte order mark in the ANSI code page, which breaks non-ASCII paths.
-        File.WriteAllText(script, $$"""
+        WritePowerShellScript(script, $$"""
             # Written by Mane FFmpeg: installs {{plan.Version.ToString(3)}} once the app has quit.
-            $ErrorActionPreference = 'Continue'
-            $log = {{PowerShellQuote(plan.Log)}}
-            $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $log)
-            function Log([string]$message) { Add-Content -LiteralPath $log -Value $message -Encoding UTF8 }
             $installed = {{PowerShellQuote(installed)}}
             $staged = {{PowerShellQuote(plan.Staged)}}
             $incoming = {{PowerShellQuote(incoming)}}
             $backup = {{PowerShellQuote(backup)}}
-            Log "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') Installing {{plan.Version.ToString(3)}} into $installed"
-
-            foreach ($id in @({{string.Join(", ", plan.WaitFor)}})) {
-              $app = Get-Process -Id $id -ErrorAction SilentlyContinue
-              if ($app -and -not $app.WaitForExit({{QuitWaitMilliseconds}})) {
-                Log "The app (pid $id) is still running; not updating."
-                exit 1
-              }
-            }
+            {{AfterQuitPreamble(plan.Log, $"Installing {plan.Version.ToString(3)} into $installed", plan.WaitFor, "updating")}}
 
             function Remove-Entry([string]$path) {
               if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Recurse -Force -ErrorAction SilentlyContinue }
@@ -155,7 +138,7 @@ public sealed partial class WindowsPlatform
             {{(plan.CleanUp is { } cleanUp ? $"Remove-Entry {PowerShellQuote(cleanUp)}" : "")}}
             {{relaunch}}
 
-            """.ReplaceLineEndings("\r\n"), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+            """);
         return script;
     }
 
