@@ -7,49 +7,56 @@ namespace ManeFfmpeg.Core.Uninstall;
 
 /// <summary>
 /// Removes the app and everything it made: right-click menu items, the .mfvp file type and the platform's other
-/// entries go first, while the app runs (<see cref="IPlatform.UninstallSteps"/>); then a script deletes the
-/// app's folders and the app itself once it has quit, like an update replaces it (<see cref="IPlatform.WriteUninstallScript"/>).
+/// entries go first, while the app runs (<see cref="IUninstallSupport.UninstallSteps"/>); then a script deletes the
+/// app's folders and the app itself once it has quit, like an update replaces it (<see cref="IUninstallSupport.WriteUninstallScript"/>).
 /// ffmpeg, libmpv and the package managers stay, as do the user's projects and videos.
 /// </summary>
-public static class Uninstaller
+/// <param name="platform">The platform's part.</param>
+/// <param name="installed">The release package the app runs from (<see cref="UpdateInstaller.InstalledPath"/>), or null.</param>
+/// <param name="self">This process, and the one it was relaunched from: the script waits for them, and they aren't other copies.</param>
+/// <param name="scriptDirectory">Where the script and its log go: outside every folder the script deletes.</param>
+/// <param name="runningCopies">The running copies of the app, this one included; by default from the process list.</param>
+public sealed class Uninstaller(
+    IUninstallSupport platform,
+    string? installed,
+    IReadOnlyList<int> self,
+    string scriptDirectory,
+    Func<IReadOnlyList<int>>? runningCopies = null)
 {
     /// <summary>Starts the uninstall from the command line (<see cref="UninstallCommand"/>).</summary>
     public const string CommandLineFlag = "--uninstall";
 
-    /// <summary>The script's output: in the temporary folder, since the log folder is one of the things it deletes.</summary>
-    public static string LogPath => Path.Combine(Path.GetTempPath(), "mane-ffmpeg-uninstall.log");
+    /// <summary>The uninstaller of the running app; <paramref name="self"/> as in the constructor.</summary>
+    public static Uninstaller ForThisApp(IReadOnlyList<int> self) =>
+        new(Platform.Current.Uninstall, UpdateInstaller.InstalledPath(), self, Path.GetTempPath());
 
-    /// <summary>Where the script goes: outside every folder it deletes.</summary>
-    private static string ScriptDirectory => Path.GetTempPath();
+    /// <summary>The script's output: next to it, since the log folder is one of the things it deletes.</summary>
+    public string LogPath => Path.Combine(scriptDirectory, "mane-ffmpeg-uninstall.log");
 
     /// <summary>What uninstalling deletes of the running copy; null when it doesn't run from a release package.</summary>
-    public static string? AppPath() =>
-        UpdateInstaller.InstalledPath() is { } installed ? Platform.Current.UninstallAppPath(installed) : null;
+    public string? AppPath => installed is not null ? platform.UninstallAppPath(installed) : null;
 
     /// <summary>The folders and files the script deletes besides the app.</summary>
-    public static IReadOnlyList<string> DataPaths(bool keepSettings) =>
-        Platform.Current.UninstallDataPaths(keepSettings).Append(AppPaths.TempDirectory).Distinct().ToList();
+    public IReadOnlyList<string> DataPaths(bool keepSettings) =>
+        platform.UninstallDataPaths(keepSettings).Append(AppPaths.TempDirectory).Distinct().ToList();
 
-    /// <summary>
-    /// What uninstalling removes and what it leaves, for the confirmation. <paramref name="keepSettings"/> is null
-    /// while the user can still choose.
-    /// </summary>
-    public static string Describe(bool? keepSettings, string? app)
+    /// <summary>What uninstalling removes and what it leaves, for the confirmation.</summary>
+    public string Describe(SettingsChoice settings)
     {
-        var settings = keepSettings switch
+        var settingsLine = settings switch
         {
-            true => "Caches, logs and temporary files (your presets and settings stay)",
-            false => "Your presets and settings, caches, logs and temporary files",
-            null => "Your presets and settings (unless you keep them), caches, logs and temporary files",
+            SettingsChoice.Keep => "Caches, logs and temporary files (your presets and settings stay)",
+            SettingsChoice.Remove => "Your presets and settings, caches, logs and temporary files",
+            _ => "Your presets and settings (unless you keep them), caches, logs and temporary files",
         };
-        var appLine = app is not null
+        var appLine = AppPath is { } app
             ? $"The app: {app}"
             : $"Not the app's own files: this copy doesn't run from a release package ({Environment.ProcessPath})";
         return string.Join("\n",
         [
             "This removes:",
-            .. Platform.Current.UninstallSteps.Select(step => $"• {step.What}"),
-            $"• {settings}",
+            .. platform.UninstallSteps.Select(step => $"• {step.What}"),
+            $"• {settingsLine}",
             $"• {appLine}",
             "",
             "ffmpeg, libmpv and other tools stay installed, and your projects and videos aren't touched.",
@@ -57,16 +64,19 @@ public static class Uninstaller
     }
 
     /// <summary>
-    /// Running copies of the app other than <paramref name="self"/> (this process, and the one it was relaunched from):
-    /// a conversion from the right-click menu, say. Their files can't be deleted while they run.
+    /// Running copies of the app other than this one: a conversion from the right-click menu, say. Their files can't
+    /// be deleted while they run.
     /// </summary>
-    public static IReadOnlyList<int> OtherCopies(IReadOnlyList<int> self)
+    public IReadOnlyList<int> OtherCopies() =>
+        (runningCopies ?? ProcessesNamedLikeThisOne)().Where(id => !self.Contains(id)).ToList();
+
+    private static IReadOnlyList<int> ProcessesNamedLikeThisOne()
     {
         using var current = Process.GetCurrentProcess();
         var copies = Process.GetProcessesByName(current.ProcessName);
         try
         {
-            return copies.Select(p => p.Id).Where(id => !self.Contains(id)).ToList();
+            return copies.Select(p => p.Id).ToList();
         }
         finally
         {
@@ -76,22 +86,21 @@ public static class Uninstaller
     }
 
     /// <summary>
-    /// Removes the system entries and writes the script that deletes the rest once every process in
-    /// <paramref name="waitFor"/> has exited. Returns what couldn't be removed now (the script deletes the rest anyway).
+    /// Removes the system entries and writes the script that deletes the rest once this process (and
+    /// <c>self</c>'s others) has exited. Returns what couldn't be removed now (the script deletes the rest anyway).
     /// Throws when the script can't be written, with nothing deleted but the system entries.
     /// </summary>
     /// <remarks>
     /// The script gives up when the app hasn't quit within a minute, so the caller starts it with <see cref="Start"/>
     /// only once nothing waits on the user any more, just before quitting.
     /// </remarks>
-    public static async Task<PreparedUninstall> PrepareAsync(bool keepSettings, IReadOnlyList<int> waitFor)
+    public async Task<PreparedUninstall> PrepareAsync(bool keepSettings)
     {
-        var platform = Platform.Current;
-        var app = AppPath();
+        var app = AppPath;
         AppLog.Write($"Uninstall: starting (keep settings: {keepSettings}, app: {app ?? "not a release package"}); log in {LogPath}");
         var problems = await RemoveSystemEntriesAsync(platform.UninstallSteps);
-        var plan = new UninstallPlan(app, DataPaths(keepSettings), waitFor, LogPath);
-        return new PreparedUninstall(problems, platform.WriteUninstallScript(ScriptDirectory, plan));
+        var plan = new UninstallPlan(app, DataPaths(keepSettings), self, LogPath);
+        return new PreparedUninstall(problems, platform.WriteUninstallScript(scriptDirectory, plan));
     }
 
     /// <summary>Runs every step, even after one failed; returns what each failure left, one line each.</summary>
@@ -115,7 +124,16 @@ public static class Uninstaller
     }
 
     /// <summary>Starts the script from <see cref="PrepareAsync"/>; the caller quits next. Throws when it can't start.</summary>
-    public static void Start(PreparedUninstall prepared) => Platform.Current.StartUpdateScript(prepared.Script);
+    public void Start(PreparedUninstall prepared) => platform.StartUpdateScript(prepared.Script);
+}
+
+/// <summary>Whether uninstalling keeps the presets and settings, for <see cref="Uninstaller.Describe"/>.</summary>
+public enum SettingsChoice
+{
+    /// <summary>The user can still choose (a checkbox next to the text).</summary>
+    NotChosen,
+    Keep,
+    Remove,
 }
 
 /// <summary>An uninstall whose system entries are gone and whose script waits to be started.</summary>

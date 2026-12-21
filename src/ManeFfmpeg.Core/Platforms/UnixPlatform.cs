@@ -9,7 +9,7 @@ namespace ManeFfmpeg.Core.Platforms;
 
 /// <summary>What macOS and Linux share: POSIX signals, <c>/bin/sh</c> scripts and the usual Unix install folders.</summary>
 [UnsupportedOSPlatform("windows")]
-public abstract partial class UnixPlatform : IPlatform
+public abstract partial class UnixPlatform : IPlatform, IUninstallSupport
 {
     /// <summary>How long the update script waits for the app to quit before it gives up (in 0.1 s steps).</summary>
     private const int QuitWaitSteps = 600;
@@ -66,6 +66,7 @@ public abstract partial class UnixPlatform : IPlatform
 
     public virtual IQuickActions? QuickActions => null;
 
+    public IUninstallSupport Uninstall => this;
     public abstract IReadOnlyList<string> UninstallDataPaths(bool keepSettings);
     public abstract IReadOnlyList<UninstallStep> UninstallSteps { get; }
     public abstract string UninstallAppPath(string installed);

@@ -183,25 +183,10 @@ public interface IPlatform
     /// <summary>Presets in the file manager's context menu (Finder's Quick Actions), or null where the app has none.</summary>
     IQuickActions? QuickActions { get; }
 
-    // Uninstalling (see Uninstall.Uninstaller)
+    // Uninstalling
 
-    /// <summary>
-    /// The folders and files the app keeps for the user: settings and presets, caches, logs, saved window state. With
-    /// <paramref name="keepSettings"/>, the settings and presets stay.
-    /// </summary>
-    IReadOnlyList<string> UninstallDataPaths(bool keepSettings);
-
-    /// <summary>
-    /// What the app registered with the system, to remove while the app still runs: every preset's right-click menu
-    /// item, the .mfvp file type, and the platform's own entries.
-    /// </summary>
-    IReadOnlyList<UninstallStep> UninstallSteps { get; }
-
-    /// <summary>What uninstalling deletes of the copy whose <see cref="UpdateInstalledPath"/> is <paramref name="installed"/>.</summary>
-    string UninstallAppPath(string installed);
-
-    /// <summary>Writes the script that deletes the app and its files once it has quit (see <see cref="UninstallPlan"/>); returns its path.</summary>
-    string WriteUninstallScript(string directory, UninstallPlan plan);
+    /// <summary>What <see cref="Uninstall.Uninstaller"/> needs of the platform.</summary>
+    IUninstallSupport Uninstall { get; }
 
     // Setup
 
@@ -247,8 +232,8 @@ public sealed record UpdatePlan(string Installed, string Staged, Version Version
     IReadOnlyList<string> Reopen, string Log, string? CleanUp);
 
 /// <summary>What the uninstall script deletes, once every process in <paramref name="WaitFor"/> has exited.</summary>
-/// <param name="App">The app itself (<see cref="IPlatform.UninstallAppPath"/>), or null to leave it (not a release package).</param>
-/// <param name="Remove">The folders and files to delete (<see cref="IPlatform.UninstallDataPaths"/>, the temporary folder).</param>
+/// <param name="App">The app itself (<see cref="IUninstallSupport.UninstallAppPath"/>), or null to leave it (not a release package).</param>
+/// <param name="Remove">The folders and files to delete (<see cref="IUninstallSupport.UninstallDataPaths"/>, the temporary folder).</param>
 /// <param name="WaitFor">Processes that must exit first.</param>
 /// <param name="Log">The script appends its output here.</param>
 public sealed record UninstallPlan(string? App, IReadOnlyList<string> Remove, IReadOnlyList<int> WaitFor, string Log);

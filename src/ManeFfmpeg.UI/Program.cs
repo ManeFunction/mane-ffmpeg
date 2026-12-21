@@ -66,7 +66,7 @@ internal static partial class Program
                 Console.ReadLine();
             }
             : null;
-        var code = UninstallCommand.RunAsync(Console.In, Console.Out, UninstallCommand.ForThisProcess([Environment.ProcessId]), waitForEnter)
+        var code = UninstallCommand.RunAsync(Console.In, Console.Out, Uninstaller.ForThisApp([Environment.ProcessId]), waitForEnter)
             .GetAwaiter().GetResult();
         if (ownConsole && code != 0)
         {

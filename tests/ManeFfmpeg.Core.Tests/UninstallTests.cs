@@ -104,8 +104,8 @@ public class UninstallPlanTests
         IPlatform[] platforms = OperatingSystem.IsWindows() ? [new WindowsPlatform()] : [new MacPlatform(), new LinuxPlatform()];
         foreach (var platform in platforms)
         {
-            var all = platform.UninstallDataPaths(keepSettings: false);
-            var kept = platform.UninstallDataPaths(keepSettings: true);
+            var all = platform.Uninstall.UninstallDataPaths(keepSettings: false);
+            var kept = platform.Uninstall.UninstallDataPaths(keepSettings: true);
             Assert.Contains(platform.ConfigDirectory, all);
             Assert.DoesNotContain(platform.ConfigDirectory, kept);
             Assert.NotEmpty(kept);
@@ -177,50 +177,113 @@ public class UninstallPlanTests
     [Fact]
     public void The_confirmation_says_what_stays()
     {
-        var text = Uninstaller.Describe(keepSettings: true, "/Applications/Mane FFmpeg.app");
+        var text = FakeUninstall.Uninstaller(new FakeUninstall(), installed: "/Applications/Mane FFmpeg.app").Describe(SettingsChoice.Keep);
+        Assert.Contains("• Menu items", text);
         Assert.Contains("your presets and settings stay", text);
         Assert.Contains("The app: /Applications/Mane FFmpeg.app", text);
         Assert.Contains("ffmpeg, libmpv and other tools stay installed", text);
-        Assert.Contains("doesn't run from a release package", Uninstaller.Describe(keepSettings: false, app: null));
-        Assert.Contains("unless you keep them", Uninstaller.Describe(keepSettings: null, app: null));
+        var loose = FakeUninstall.Uninstaller(new FakeUninstall());
+        Assert.Contains("doesn't run from a release package", loose.Describe(SettingsChoice.Remove));
+        Assert.Contains("unless you keep them", loose.Describe(SettingsChoice.NotChosen));
     }
 
     [Fact]
     public void Every_platform_lists_its_entries_for_the_confirmation()
     {
         foreach (var platform in new IPlatform[] { new MacPlatform(), new LinuxPlatform(), new WindowsPlatform() })
-            Assert.Contains(platform.UninstallSteps, step => step.What.Contains(".mfvp", StringComparison.Ordinal));
+            Assert.Contains(platform.Uninstall.UninstallSteps, step => step.What.Contains(".mfvp", StringComparison.Ordinal));
     }
 
     [Fact]
     public void Temporary_files_always_go()
     {
-        Assert.Contains(Persistence.AppPaths.TempDirectory, Uninstaller.DataPaths(keepSettings: true));
-        Assert.Contains(Persistence.AppPaths.TempDirectory, Uninstaller.DataPaths(keepSettings: false));
+        var uninstaller = FakeUninstall.Uninstaller(new FakeUninstall());
+        Assert.Contains(Persistence.AppPaths.TempDirectory, uninstaller.DataPaths(keepSettings: true));
+        Assert.Contains(Persistence.AppPaths.TempDirectory, uninstaller.DataPaths(keepSettings: false));
     }
+}
+
+/// <summary><see cref="Uninstaller"/>'s order of work and its failures, over a fake platform.</summary>
+public class UninstallerTests
+{
+    [Fact]
+    public async Task A_failing_step_still_runs_the_others_and_writes_the_script()
+    {
+        var platform = new FakeUninstall
+        {
+            Steps = [new("Broken entry", () => throw new IOException("denied")), new("Menu items", () => { })],
+        };
+        var prepared = await FakeUninstall.Uninstaller(platform, installed: "/opt/app", self: [7]).PrepareAsync(keepSettings: true);
+
+        Assert.Equal(["Not removed: Broken entry (denied)"], prepared.Problems);
+        var plan = Assert.Single(platform.Plans);
+        Assert.Equal("/opt/app", plan.App);
+        Assert.Equal([7], plan.WaitFor);
+        Assert.Contains(Persistence.AppPaths.TempDirectory, plan.Remove);
+        Assert.Empty(platform.Started);
+    }
+
+    [Fact]
+    public async Task Starts_the_script_it_wrote()
+    {
+        var platform = new FakeUninstall();
+        var uninstaller = FakeUninstall.Uninstaller(platform);
+        var prepared = await uninstaller.PrepareAsync(keepSettings: false);
+        uninstaller.Start(prepared);
+        Assert.Equal([prepared.Script], platform.Started);
+    }
+
+    [Fact]
+    public void Other_copies_leave_out_this_process()
+    {
+        var uninstaller = FakeUninstall.Uninstaller(new FakeUninstall(), self: [1, 2], running: [1, 2, 3]);
+        Assert.Equal([3], uninstaller.OtherCopies());
+    }
+}
+
+/// <summary>A platform's uninstall part that records what it's asked to do.</summary>
+internal sealed class FakeUninstall : IUninstallSupport
+{
+    public IReadOnlyList<UninstallStep> Steps { get; init; } = [new("Menu items", () => { })];
+    public List<UninstallPlan> Plans { get; } = [];
+    public List<string> Started { get; } = [];
+    public Exception? StartFails { get; init; }
+
+    public IReadOnlyList<UninstallStep> UninstallSteps => Steps;
+    public IReadOnlyList<string> UninstallDataPaths(bool keepSettings) => keepSettings ? ["/cache"] : ["/config", "/cache"];
+    public string UninstallAppPath(string installed) => installed;
+
+    public string WriteUninstallScript(string directory, UninstallPlan plan)
+    {
+        Plans.Add(plan);
+        return Path.Combine(directory, "uninstall.sh");
+    }
+
+    public void StartUpdateScript(string script)
+    {
+        if (StartFails is { } failure)
+            throw failure;
+        Started.Add(script);
+    }
+
+    public static Uninstaller Uninstaller(FakeUninstall platform, string? installed = null, IReadOnlyList<int>? self = null,
+        IReadOnlyList<int>? running = null) =>
+        new(platform, installed, self ?? [1], Path.GetTempPath(), () => running ?? self ?? [1]);
 }
 
 /// <summary>--uninstall's questions in the terminal.</summary>
 public class UninstallCommandTests
 {
-    private static (UninstallActions Actions, List<string> Started) Actions(int otherCopies = 0)
+    private static (Uninstaller Uninstaller, FakeUninstall Platform) Fake(int otherCopies = 0)
     {
-        var started = new List<string>();
-        return (new UninstallActions(
-            () => Enumerable.Range(1000, otherCopies).ToList(),
-            keep => keep ? "Removes: caches" : "Removes: presets, caches",
-            keep =>
-            {
-                started.Add($"prepared {keep}");
-                return Task.FromResult(new PreparedUninstall([], "script"));
-            },
-            prepared => started.Add($"started {prepared.Script}")), started);
+        var platform = new FakeUninstall();
+        return (FakeUninstall.Uninstaller(platform, self: [1], running: [1, .. Enumerable.Range(1000, otherCopies)]), platform);
     }
 
-    private static async Task<(int Code, string Output)> RunAsync(string input, UninstallActions actions, Action? beforeStart = null)
+    private static async Task<(int Code, string Output)> RunAsync(string input, Uninstaller uninstaller, Action? beforeStart = null)
     {
         var output = new StringWriter();
-        var code = await UninstallCommand.RunAsync(new StringReader(input), output, actions, beforeStart);
+        var code = await UninstallCommand.RunAsync(new StringReader(input), output, uninstaller, beforeStart);
         return (code, output.ToString());
     }
 
@@ -230,13 +293,14 @@ public class UninstallCommandTests
     [InlineData("maybe\n\nno\nyes\n", false)]
     public async Task Uninstalls_after_both_questions(string input, bool keep)
     {
-        var (actions, started) = Actions();
-        var (code, output) = await RunAsync(input, actions);
+        var (uninstaller, platform) = Fake();
+        var (code, output) = await RunAsync(input, uninstaller);
         Assert.Equal(0, code);
-        Assert.Equal([$"prepared {keep}", "started script"], started);
+        Assert.Equal(keep, !Assert.Single(platform.Plans).Remove.Contains("/config"));
+        Assert.Single(platform.Started);
         Assert.Contains("Keep your presets and settings? [y/n]", output);
         Assert.Contains("Uninstall Mane FFmpeg? [y/n]", output);
-        Assert.Contains(keep ? "Removes: caches" : "Removes: presets, caches", output);
+        Assert.Contains(keep ? "your presets and settings stay" : "Your presets and settings, caches", output);
     }
 
     [Theory]
@@ -245,29 +309,31 @@ public class UninstallCommandTests
     [InlineData("")]
     public async Task Removes_nothing_without_a_yes(string input)
     {
-        var (actions, started) = Actions();
-        var (code, output) = await RunAsync(input, actions);
+        var (uninstaller, platform) = Fake();
+        var (code, output) = await RunAsync(input, uninstaller);
         Assert.Equal(1, code);
-        Assert.Empty(started);
+        Assert.Empty(platform.Plans);
         Assert.Contains("Nothing was removed.", output);
     }
 
     [Fact]
     public async Task Starts_the_script_only_once_nothing_waits_on_the_user()
     {
-        var (actions, started) = Actions();
-        var (code, _) = await RunAsync("y\ny\n", actions, beforeStart: () => started.Add("pressed Enter"));
+        var (uninstaller, platform) = Fake();
+        var startedBeforeEnter = -1;
+        var (code, _) = await RunAsync("y\ny\n", uninstaller, beforeStart: () => startedBeforeEnter = platform.Started.Count);
         Assert.Equal(0, code);
-        Assert.Equal(["prepared True", "pressed Enter", "started script"], started);
+        Assert.Equal(0, startedBeforeEnter);
+        Assert.Single(platform.Started);
     }
 
     [Fact]
     public async Task Refuses_while_the_app_runs()
     {
-        var (actions, started) = Actions(otherCopies: 1);
-        var (code, output) = await RunAsync("y\ny\n", actions);
+        var (uninstaller, platform) = Fake(otherCopies: 1);
+        var (code, output) = await RunAsync("y\ny\n", uninstaller);
         Assert.Equal(1, code);
-        Assert.Empty(started);
+        Assert.Empty(platform.Plans);
         Assert.Contains("Quit it", output);
         Assert.DoesNotContain("[y/n]", output);
     }

@@ -9,8 +9,10 @@ namespace ManeFfmpeg.Core.Platforms.Windows;
 /// folders in AppData, in Windows PowerShell after the app has quit, since Windows won't delete files that are in use.
 /// </summary>
 [SupportedOSPlatform("windows")]
-public sealed partial class WindowsPlatform
+public sealed partial class WindowsPlatform : IUninstallSupport
 {
+    public IUninstallSupport Uninstall => this;
+
     public IReadOnlyList<string> UninstallDataPaths(bool keepSettings) =>
         // Cache and Logs are both in it.
         keepSettings

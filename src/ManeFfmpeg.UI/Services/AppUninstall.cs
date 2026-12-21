@@ -13,8 +13,8 @@ public static class AppUninstall
 {
     public static async Task OfferAsync(Window owner)
     {
-        var self = Updater.OwnProcesses();
-        if (Uninstaller.OtherCopies(self).Count > 0)
+        var uninstaller = Uninstaller.ForThisApp(Updater.OwnProcesses());
+        if (uninstaller.OtherCopies().Count > 0)
         {
             await Dialogs.InfoAsync(owner, "Mane FFmpeg is still running",
                 "Another copy of Mane FFmpeg is running (a conversion from the right-click menu, for example). " +
@@ -23,7 +23,7 @@ public static class AppUninstall
         }
         var keep = new CheckBox { Content = "Keep my presets and settings" };
         var choice = await Dialogs.AskAsync(owner, "Uninstall Mane FFmpeg?",
-            Uninstaller.Describe(keepSettings: null, Uninstaller.AppPath()), keep, "Uninstall", "Cancel");
+            uninstaller.Describe(SettingsChoice.NotChosen), keep, "Uninstall", "Cancel");
         if (choice != 0)
             return;
         var keepSettings = keep.IsChecked == true;
@@ -41,7 +41,7 @@ public static class AppUninstall
         PreparedUninstall prepared;
         try
         {
-            prepared = await Uninstaller.PrepareAsync(keepSettings, self);
+            prepared = await uninstaller.PrepareAsync(keepSettings);
         }
         catch (Exception ex)
         {
@@ -52,11 +52,11 @@ public static class AppUninstall
         Updater.Instance.DiscardPending();
         if (prepared.Problems.Count > 0 && windows.FirstOrDefault() is { } first)
             await Dialogs.InfoAsync(first, "Some entries stay",
-                string.Join("\n", prepared.Problems) + $"\n\nEverything else is removed when the app quits. Details: {Uninstaller.LogPath}");
+                string.Join("\n", prepared.Problems) + $"\n\nEverything else is removed when the app quits. Details: {uninstaller.LogPath}");
         // Only now: the script waits for the app to quit just so long, and the dialog above can stay open for any time.
         try
         {
-            Uninstaller.Start(prepared);
+            uninstaller.Start(prepared);
         }
         catch (Exception ex)
         {
