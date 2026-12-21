@@ -1,6 +1,4 @@
-using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Controls.ApplicationLifetimes;
 using ManeFfmpeg.Core.Persistence;
 using ManeFfmpeg.Core.Updates;
 using ManeFfmpeg.UI.ViewModels;
@@ -139,35 +137,27 @@ public sealed class Updater
     }
 
     /// <summary>
-    /// Closes every window the way the user would (saving or stopping what they ask to), then quits so the update can
-    /// replace the app and start it again with the saved projects. Nothing closes, and no export stops, until every
-    /// window has agreed.
+    /// Closes every window the way the user would (<see cref="WindowManager.ConfirmCloseAllAsync"/>), then quits so the
+    /// update can replace the app and start it again with the saved projects.
     /// </summary>
     private async Task RestartAsync()
     {
-        var windows = WindowManager.Instance.Windows.ToList();
-        foreach (var window in windows)
+        var close = await WindowManager.Instance.ConfirmCloseAllAsync();
+        if (close.Refused is { } refused)
         {
-            window.Activate();
-            if (await window.ConfirmCloseAsync(stopExport: false))
-                continue;
             AppLog.Write("Update: restart cancelled; installing on quit instead");
-            await Dialogs.InfoAsync(window, "Update postponed",
+            await Dialogs.InfoAsync(refused, "Update postponed",
                 $"Mane FFmpeg {_pending!.Version.ToString(3)} will be installed when you quit the app.");
             return;
         }
+        var windows = close.Windows;
         var reopen = windows.Select(w => w.ViewModel.FilePath).OfType<string>().Distinct().ToList();
         if (!TryApply(relaunch: true, reopen))
         {
             await Dialogs.InfoAsync(windows[0], "Couldn't install the update", $"See {UpdateInstaller.LogPath} for details.");
             return;
         }
-        foreach (var window in windows)
-        {
-            window.StopExport();
-            window.ForceClose();
-        }
-        (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Shutdown();
+        WindowManager.QuitNow(windows);
     }
 
     /// <summary>Drops a downloaded update, so quitting doesn't install it: the app is being uninstalled.</summary>

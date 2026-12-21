@@ -1,6 +1,4 @@
-using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Controls.ApplicationLifetimes;
 using ManeFfmpeg.Core.Persistence;
 using ManeFfmpeg.Core.Uninstall;
 using ManeFfmpeg.UI.Views;
@@ -32,15 +30,13 @@ public static class AppUninstall
 
         if (owner is not MainWindow)
             owner.Close();
-        var windows = WindowManager.Instance.Windows.ToList();
-        foreach (var window in windows)
+        var close = await WindowManager.Instance.ConfirmCloseAllAsync();
+        if (close.Refused is not null)
         {
-            window.Activate();
-            if (await window.ConfirmCloseAsync(stopExport: false))
-                continue;
             AppLog.Write("Uninstall: cancelled while closing the windows");
             return;
         }
+        var windows = close.Windows;
 
         PreparedUninstall prepared;
         try
@@ -67,12 +63,7 @@ public static class AppUninstall
             await CouldntUninstallAsync(windows, ex);
             return;
         }
-        foreach (var window in windows)
-        {
-            window.StopExport();
-            window.ForceClose();
-        }
-        (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Shutdown();
+        WindowManager.QuitNow(windows);
     }
 
     private static async Task CouldntUninstallAsync(IReadOnlyList<MainWindow> windows, Exception ex)

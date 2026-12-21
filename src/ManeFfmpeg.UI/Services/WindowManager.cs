@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
 using ManeFfmpeg.UI.ViewModels;
 using ManeFfmpeg.UI.Views;
 using ManeFfmpeg.Core.Persistence;
@@ -73,6 +74,39 @@ public sealed class WindowManager
         }
     }
 
+    /// <summary>
+    /// Asks every window in turn to close the way the user would (saving or stopping what they ask to), without closing
+    /// any or stopping an export yet. Stops at the first window the user keeps open. When all agreed, the caller does
+    /// what quitting is for and then calls <see cref="QuitNow"/>, so a later "Cancel" loses nothing.
+    /// </summary>
+    public async Task<CloseAll> ConfirmCloseAllAsync()
+    {
+        var windows = _windows.ToList();
+        foreach (var window in windows)
+        {
+            window.Activate();
+            if (!await window.ConfirmCloseAsync(stopExport: false))
+                return new CloseAll(windows, window);
+        }
+        return new CloseAll(windows, Refused: null);
+    }
+
+    /// <summary>Stops the exports and closes the windows that agreed in <see cref="ConfirmCloseAllAsync"/>, then quits.</summary>
+    public static void QuitNow(IReadOnlyList<MainWindow> windows)
+    {
+        foreach (var window in windows)
+        {
+            window.StopExport();
+            window.ForceClose();
+        }
+        (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Shutdown();
+    }
+
     public static bool IsProject(string path) =>
         string.Equals(Path.GetExtension(path), "." + ProjectFile.Extension, StringComparison.OrdinalIgnoreCase);
 }
+
+/// <summary>What <see cref="WindowManager.ConfirmCloseAllAsync"/> found.</summary>
+/// <param name="Windows">The windows that were open.</param>
+/// <param name="Refused">The window the user kept open, or null when every window agreed to close.</param>
+public sealed record CloseAll(IReadOnlyList<MainWindow> Windows, MainWindow? Refused);
