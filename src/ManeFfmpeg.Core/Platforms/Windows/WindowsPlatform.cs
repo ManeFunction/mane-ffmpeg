@@ -153,7 +153,10 @@ public sealed partial class WindowsPlatform : IPlatform
 
     private WindowsQuickActions? _quickActions;
 
-    public IQuickActions? QuickActions => _quickActions ??= new WindowsQuickActions(Classes, QuickActionCommand,
+    public IQuickActions? QuickActions => ExplorerMenu;
+
+    /// <summary>Explorer always has the right-click menu, so unlike <see cref="QuickActions"/> this is never null.</summary>
+    private WindowsQuickActions ExplorerMenu => _quickActions ??= new WindowsQuickActions(Classes, QuickActionCommand,
         Platform.RunningExecutable ?? Environment.ProcessPath ?? "");
 
     /// <summary>

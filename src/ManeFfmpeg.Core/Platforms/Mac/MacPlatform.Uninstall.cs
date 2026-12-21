@@ -12,19 +12,25 @@ public sealed partial class MacPlatform
     private const string LsRegister =
         "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister";
 
-    public override IReadOnlyList<string> UninstallDataPaths(bool keepSettings) =>
-    [
-        .. keepSettings
-            ? Array.Empty<string>()
-            : [ConfigDirectory, Path.Combine(Home, "Library", "Preferences", BundleIdentifier + ".plist")],
-        CacheDirectory,
-        LogDirectory,
-        Path.Combine(Home, "Library", "Saved Application State", BundleIdentifier + ".savedState"),
-    ];
+    public override IReadOnlyList<string> UninstallDataPaths(bool keepSettings)
+    {
+        List<string> paths =
+        [
+            CacheDirectory,
+            LogDirectory,
+            Path.Combine(Home, "Library", "Saved Application State", BundleIdentifier + ".savedState"),
+        ];
+        if (!keepSettings)
+        {
+            paths.Add(ConfigDirectory);
+            paths.Add(Path.Combine(Home, "Library", "Preferences", BundleIdentifier + ".plist"));
+        }
+        return paths;
+    }
 
     public override IReadOnlyList<UninstallStep> UninstallSteps =>
     [
-        new("Quick Actions in Finder", () => QuickActions!.RemoveAll()),
+        new("Quick Actions in Finder", () => FinderQuickActions.RemoveAll()),
         new("Project file type (.mfvp)", async () =>
         {
             if (CanRegisterProjectFiles && await IsProjectFileHandlerAsync())

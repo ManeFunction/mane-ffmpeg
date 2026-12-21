@@ -5,9 +5,12 @@ namespace ManeFfmpeg.Core.Platforms.Mac;
 /// <summary>Quick Actions: Automator workflows in ~/Library/Services that start this app to convert the selected videos.</summary>
 public sealed partial class MacPlatform
 {
-    private IQuickActions? _quickActions;
+    private MacQuickActions? _quickActions;
 
-    public override IQuickActions? QuickActions =>
+    public override IQuickActions? QuickActions => FinderQuickActions;
+
+    /// <summary>Finder always has Quick Actions, so unlike <see cref="QuickActions"/> this is never null.</summary>
+    private MacQuickActions FinderQuickActions =>
         _quickActions ??= new MacQuickActions(Path.Combine(Home, "Library", "Services"), QuickActionCommand, RefreshServices, new FinderServices());
 
     /// <summary>

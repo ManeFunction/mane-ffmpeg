@@ -21,7 +21,7 @@ public sealed partial class WindowsPlatform : IUninstallSupport
 
     public IReadOnlyList<UninstallStep> UninstallSteps =>
     [
-        new("Submenu in Explorer's right-click menu", () => QuickActions!.RemoveAll()),
+        new("Submenu in Explorer's right-click menu", () => ExplorerMenu.RemoveAll()),
         new("Project file type (.mfvp)", async () =>
         {
             await UnregisterProjectFilesAsync();
