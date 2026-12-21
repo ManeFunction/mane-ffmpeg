@@ -30,26 +30,37 @@ public sealed class AppUninstall(Window owner) : IUninstallFrontEnd
 
     public async Task<bool> ReadyToQuitAsync()
     {
-        if (owner is not MainWindow)
+        // Settings is modal over a project window, whose save or stop questions it would block; it closes only for
+        // them, and opens again when the user keeps a window open.
+        var closeSettings = owner is not MainWindow && WindowManager.Instance.Windows.Any(w => w.NeedsCloseConfirmation);
+        var settingsOver = closeSettings ? owner.Owner as MainWindow : null;
+        if (closeSettings)
             owner.Close();
         var close = await WindowManager.Instance.ConfirmCloseAllAsync();
         _windows = close.Windows;
-        return close.Refused is null;
+        if (close.Refused is null)
+            return true;
+        if (settingsOver is { IsVisible: true })
+            settingsOver.ShowSettings();
+        return false;
     }
+
+    /// <summary>Settings while it's still open, else a project window.</summary>
+    private Window? DialogOwner => owner.IsVisible ? owner : _windows.FirstOrDefault();
 
     public async Task FinishAsync(IReadOnlyList<string> problems, string logPath)
     {
         // Quitting must not install a downloaded update into the folder being deleted.
         Updater.Instance.DiscardPending();
-        if (problems.Count > 0 && _windows.FirstOrDefault() is { } first)
-            await Dialogs.InfoAsync(first, "Some entries stay",
+        if (problems.Count > 0 && DialogOwner is { } dialogOwner)
+            await Dialogs.InfoAsync(dialogOwner, "Some entries stay",
                 string.Join("\n", problems) + $"\n\nEverything else is removed when the app quits. Details: {logPath}");
     }
 
     public async Task FailedAsync(string message)
     {
-        if (_windows.FirstOrDefault() is { } window)
-            await Dialogs.InfoAsync(window, "Couldn't uninstall", message);
+        if (DialogOwner is { } dialogOwner)
+            await Dialogs.InfoAsync(dialogOwner, "Couldn't uninstall", message);
     }
 
     public void Quit() => WindowManager.QuitNow(_windows);

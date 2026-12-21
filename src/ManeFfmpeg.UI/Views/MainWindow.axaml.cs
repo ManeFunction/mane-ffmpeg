@@ -540,6 +540,8 @@ public partial class MainWindow : Window, IMainWindowView
     /// </param>
     public async Task<bool> ConfirmCloseAsync(bool stopExport = true)
     {
+        if (!NeedsCloseConfirmation)
+            return true;
         if (ViewModel.Export.IsExporting)
         {
             var stop = await AskAsync("An export is still running", "Stop the export and close this window?", "Stop and close", "Keep working");
@@ -559,6 +561,9 @@ public partial class MainWindow : Window, IMainWindowView
         }
         return true;
     }
+
+    /// <summary>Whether <see cref="ConfirmCloseAsync"/> would ask: an export runs, or there are unsaved edits.</summary>
+    public bool NeedsCloseConfirmation => ViewModel.Export.IsExporting || (ViewModel.IsDirty && ViewModel.HasClips);
 
     public void StopExport()
     {
