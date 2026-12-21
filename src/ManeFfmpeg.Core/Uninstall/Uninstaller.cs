@@ -14,24 +14,24 @@ namespace ManeFfmpeg.Core.Uninstall;
 /// <param name="platform">The platform's part.</param>
 /// <param name="installed">The release package the app runs from (<see cref="UpdateInstaller.InstalledPath"/>), or null.</param>
 /// <param name="self">This process, and the one it was relaunched from: the script waits for them, and they aren't other copies.</param>
-/// <param name="scriptDirectory">Where the script and its log go: outside every folder the script deletes.</param>
 /// <param name="runningCopies">The running copies of the app, this one included; by default from the process list.</param>
+/// <param name="newScriptDirectory">
+/// Makes the folder for the script and its log, outside every folder the script deletes. By default a new one of this
+/// user's only in the temporary folder: on Linux that is the shared /tmp, where another user could take a fixed name first.
+/// </param>
 public sealed class Uninstaller(
     IUninstallSupport platform,
     string? installed,
     IReadOnlyList<int> self,
-    string scriptDirectory,
-    Func<IReadOnlyList<int>>? runningCopies = null)
+    Func<IReadOnlyList<int>>? runningCopies = null,
+    Func<string>? newScriptDirectory = null)
 {
     /// <summary>Starts the uninstall from the command line (<see cref="UninstallCommand"/>).</summary>
     public const string CommandLineFlag = "--uninstall";
 
     /// <summary>The uninstaller of the running app; <paramref name="self"/> as in the constructor.</summary>
     public static Uninstaller ForThisApp(IReadOnlyList<int> self) =>
-        new(Platform.Current.Uninstall, UpdateInstaller.InstalledPath(), self, Path.GetTempPath());
-
-    /// <summary>The script's output: next to it, since the log folder is one of the things it deletes.</summary>
-    public string LogPath => Path.Combine(scriptDirectory, "mane-ffmpeg-uninstall.log");
+        new(Platform.Current.Uninstall, UpdateInstaller.InstalledPath(), self);
 
     /// <summary>What uninstalling deletes of the running copy; null when it doesn't run from a release package.</summary>
     public string? AppPath => installed is not null ? platform.UninstallAppPath(installed) : null;
@@ -97,11 +97,16 @@ public sealed class Uninstaller(
     private async Task<PreparedUninstall> PrepareAsync(bool keepSettings)
     {
         var app = AppPath;
-        AppLog.Write($"Uninstall: starting (keep settings: {keepSettings}, app: {app ?? "not a release package"}); log in {LogPath}");
+        var directory = (newScriptDirectory ?? NewScriptDirectory)();
+        // Next to the script, since the log folder is one of the things it deletes.
+        var log = Path.Combine(directory, "mane-ffmpeg-uninstall.log");
+        AppLog.Write($"Uninstall: starting (keep settings: {keepSettings}, app: {app ?? "not a release package"}); log in {log}");
         var problems = await RemoveSystemEntriesAsync(platform.UninstallSteps);
-        var plan = new UninstallPlan(app, DataPaths(keepSettings), self, LogPath);
-        return new PreparedUninstall(problems, platform.WriteUninstallScript(scriptDirectory, plan));
+        var plan = new UninstallPlan(app, DataPaths(keepSettings), self, log);
+        return new PreparedUninstall(problems, platform.WriteUninstallScript(directory, plan), log);
     }
+
+    private static string NewScriptDirectory() => Directory.CreateTempSubdirectory("mane-ffmpeg-uninstall-").FullName;
 
     /// <summary>Runs every step, even after one failed; returns what each failure left, one line each.</summary>
     private static async Task<IReadOnlyList<string>> RemoveSystemEntriesAsync(IReadOnlyList<UninstallStep> steps)
@@ -155,7 +160,7 @@ public sealed class Uninstaller(
         {
             return await FailedAsync(frontEnd, ex);
         }
-        await frontEnd.FinishAsync(prepared.Problems, LogPath);
+        await frontEnd.FinishAsync(prepared.Problems, prepared.Log);
         try
         {
             Start(prepared);
@@ -216,4 +221,5 @@ public enum SettingsChoice
 /// <summary>An uninstall whose system entries are gone and whose script waits to be started.</summary>
 /// <param name="Problems">What couldn't be removed, one line each.</param>
 /// <param name="Script">The script that deletes the rest once the app has quit.</param>
-public sealed record PreparedUninstall(IReadOnlyList<string> Problems, string Script);
+/// <param name="Log">Where the script logs.</param>
+public sealed record PreparedUninstall(IReadOnlyList<string> Problems, string Script, string Log);

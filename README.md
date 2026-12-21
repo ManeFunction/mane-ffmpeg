@@ -115,7 +115,7 @@ Download the latest build from the [Releases page](https://github.com/ManeFuncti
 
 ### Uninstalling
 
-**Settings → Uninstall…** removes Mane FFmpeg and everything it made. A checkbox keeps your presets and settings, for a later reinstall. The app first asks to save open projects, then quits. Once it has quit, a script finishes the job. It logs to `mane-ffmpeg-uninstall.log` in the temporary folder.
+**Settings → Uninstall…** removes Mane FFmpeg and everything it made. A checkbox keeps your presets and settings, for a later reinstall. The app first asks to save open projects, then quits. Once it has quit, a script finishes the job. It logs to `mane-ffmpeg-uninstall.log` in a new `mane-ffmpeg-uninstall-…` folder in the temporary folder.
 
 From a terminal, `--uninstall` asks the same in two [y/n] questions: whether to keep presets and settings, and whether to go ahead. With no answer (no terminal), nothing is removed. On Windows it opens a console window for the questions.
 

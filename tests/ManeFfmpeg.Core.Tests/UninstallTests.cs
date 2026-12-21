@@ -241,6 +241,17 @@ public class UninstallerTests
     }
 
     [Fact]
+    public async Task The_script_and_its_log_get_a_folder_of_their_own()
+    {
+        var platform = new FakeUninstall();
+        var dir = Path.Combine(Path.GetTempPath(), $"mane-ffmpeg-uninstall-test-{Guid.NewGuid():N}");
+        var uninstaller = new Uninstaller(platform, null, [1], () => [1], () => dir);
+        Assert.True(await uninstaller.RunAsync(new FrontEnd()));
+        Assert.Equal(Path.Combine(dir, "mane-ffmpeg-uninstall.log"), Assert.Single(platform.Plans).Log);
+        Assert.Equal([Path.Combine(dir, "uninstall.sh")], platform.Started);
+    }
+
+    [Fact]
     public async Task A_failing_step_still_runs_the_others_and_starts_the_script()
     {
         var ran = new List<string>();
@@ -323,7 +334,7 @@ internal sealed class FakeUninstall : IUninstallSupport
 
     public static Uninstaller Uninstaller(FakeUninstall platform, string? installed = null, IReadOnlyList<int>? self = null,
         IReadOnlyList<int>? running = null) =>
-        new(platform, installed, self ?? [1], Path.GetTempPath(), () => running ?? self ?? [1]);
+        new(platform, installed, self ?? [1], () => running ?? self ?? [1], () => Path.GetTempPath());
 }
 
 /// <summary>--uninstall's questions in the terminal.</summary>
