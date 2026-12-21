@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **Settings → Uninstall…** removes Mane FFmpeg and everything it made: the right-click menu items of every preset, the
+  `.mfvp` file type, presets and settings, caches, logs and temporary files, and the app itself, once it has quit. A
+  checkbox keeps the presets and settings. ffmpeg, libmpv and other tools stay, and so do projects and videos.
+- `--uninstall` does the same from a terminal, after two [y/n] questions: keep presets and settings, and go ahead.
+
 ### Fixed
 - The presets window now warns when a preset's Quick Action or right-click menu item couldn't be renamed with the
   preset or removed when the preset was deleted. Before, the preset changed and the old menu item stayed with no

@@ -183,6 +183,29 @@ public interface IPlatform
     /// <summary>Presets in the file manager's context menu (Finder's Quick Actions), or null where the app has none.</summary>
     IQuickActions? QuickActions { get; }
 
+    // Uninstalling (see Uninstall.Uninstaller)
+
+    /// <summary>
+    /// The folders and files the app keeps for the user: settings and presets, caches, logs, saved window state. With
+    /// <paramref name="keepSettings"/>, the settings and presets stay.
+    /// </summary>
+    IReadOnlyList<string> UninstallDataPaths(bool keepSettings);
+
+    /// <summary>What <see cref="RemoveSystemEntriesAsync"/> removes, as a phrase for the confirmation.</summary>
+    string UninstallSystemEntriesSummary { get; }
+
+    /// <summary>
+    /// Removes what the app registered with the system: every preset's right-click menu item, the .mfvp file type, and
+    /// the platform's own entries. Runs while the app still runs; returns what couldn't be removed, one line each.
+    /// </summary>
+    Task<IReadOnlyList<string>> RemoveSystemEntriesAsync();
+
+    /// <summary>What uninstalling deletes of the copy whose <see cref="UpdateInstalledPath"/> is <paramref name="installed"/>.</summary>
+    string UninstallAppPath(string installed);
+
+    /// <summary>Writes the script that deletes the app and its files once it has quit (see <see cref="UninstallPlan"/>); returns its path.</summary>
+    string WriteUninstallScript(string directory, UninstallPlan plan);
+
     // Setup
 
     /// <summary>Installs missing tools (Homebrew, winget), or null where the app doesn't offer to.</summary>
@@ -225,6 +248,13 @@ public interface IFrozenProcess
 /// <param name="CleanUp">A folder to delete at the end (the downloaded update).</param>
 public sealed record UpdatePlan(string Installed, string Staged, Version Version, IReadOnlyList<int> WaitFor, bool Relaunch,
     IReadOnlyList<string> Reopen, string Log, string? CleanUp);
+
+/// <summary>What the uninstall script deletes, once every process in <paramref name="WaitFor"/> has exited.</summary>
+/// <param name="App">The app itself (<see cref="IPlatform.UninstallAppPath"/>), or null to leave it (not a release package).</param>
+/// <param name="Remove">The folders and files to delete (<see cref="IPlatform.UninstallDataPaths"/>, the temporary folder).</param>
+/// <param name="WaitFor">Processes that must exit first.</param>
+/// <param name="Log">The script appends its output here.</param>
+public sealed record UninstallPlan(string? App, IReadOnlyList<string> Remove, IReadOnlyList<int> WaitFor, string Log);
 
 /// <summary>
 /// Installs missing tools with the platform's package manager, which may itself need installing first: Homebrew runs its

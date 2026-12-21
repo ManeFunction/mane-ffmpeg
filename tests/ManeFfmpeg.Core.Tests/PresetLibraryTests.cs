@@ -32,6 +32,8 @@ public class PresetLibraryTests
             Calls.Add("-" + presetId);
             Installed.Remove(presetId);
         }
+
+        public void RemoveAll() => Installed.Clear();
     }
 
     private static PresetStore TempStore() => new(Path.Combine(Path.GetTempPath(), $"presets-{Guid.NewGuid():N}.json"));

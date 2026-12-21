@@ -113,6 +113,27 @@ Download the latest build from the [Releases page](https://github.com/ManeFuncti
 - **Linux**: `mane-ffmpeg-<version>-linux-x64.tar.gz` or `linux-arm64`. Run `tar xf mane-ffmpeg-*.tar.gz && ./mane-ffmpeg/install.sh`. It installs for the current user into `~/.local/opt/mane-ffmpeg`, with a menu entry, the `.mfvp` file type and a `mane-ffmpeg` command in `~/.local/bin`.
 - **Windows**: `mane-ffmpeg-<version>-win-x64.zip` or `win-arm64`. Unzip it anywhere you can write to (not *Program Files*, so it can update itself) and run *Mane FFmpeg\ManeFfmpeg.exe*. The app isn't signed, so SmartScreen asks on the first start: *More info → Run anyway*. libmpv comes with it (`libmpv-2.dll`, an LGPL build of mpv; see `THIRD-PARTY-NOTICES.txt`).
 
+### Uninstalling
+
+**Settings → Uninstall…** removes Mane FFmpeg and everything it made. A checkbox keeps your presets and settings, for a later reinstall. The app first asks to save open projects, then quits. Once it has quit, a script finishes the job. It logs to `mane-ffmpeg-uninstall.log` in the temporary folder.
+
+From a terminal, `--uninstall` asks the same in two [y/n] questions: whether to keep presets and settings, and whether to go ahead. With no answer (no terminal), nothing is removed. On Windows it opens a console window for the questions.
+
+```sh
+"/Applications/Mane FFmpeg.app/Contents/MacOS/ManeFfmpeg" --uninstall   # macOS
+~/.local/opt/mane-ffmpeg/app/ManeFfmpeg --uninstall                     # Linux
+"Mane FFmpeg\ManeFfmpeg.exe" --uninstall                                # Windows
+```
+
+What goes:
+- The right-click menu items of every preset: Finder's Quick Actions, Explorer's *Mane FFmpeg* submenu, and the items in Files, Dolphin, Nemo and Caja.
+- The `.mfvp` file type.
+- Presets and settings (unless kept), caches, logs and temporary files.
+- On Linux, the app menu entry, icon and `~/.local/bin/mane-ffmpeg` link. On Windows, the notification entry.
+- The app itself: *Mane FFmpeg.app*, the Windows package folder, or the Linux bundle. A copy that doesn't run from a release package (`dotnet run`) keeps its own files.
+
+What stays: ffmpeg, libmpv, Homebrew, winget and any other tools, plus your projects and videos. Uninstalling refuses to start while another copy of the app is running, such as a conversion started from the right-click menu.
+
 ## Requirements
 
 | | macOS | Linux | Windows (10, 11) |

@@ -48,10 +48,18 @@ public sealed class MacQuickActions(string servicesDirectory, Func<string, strin
         refresh();
     }
 
-    public void Remove(string presetId)
+    public void Remove(string presetId) => Delete(WorkflowsOf(presetId).ToList());
+
+    public void RemoveAll() =>
+        Delete(Directory.Exists(servicesDirectory)
+            ? Directory.EnumerateDirectories(servicesDirectory, "*.workflow").Where(p => PresetIdOf(p) is not null).ToList()
+            : []);
+
+    /// <summary>Deletes these workflows of this app's and their entries in Finder's settings.</summary>
+    private void Delete(IReadOnlyList<string> workflows)
     {
         var removed = false;
-        foreach (var path in WorkflowsOf(presetId).ToList())
+        foreach (var path in workflows)
         {
             var name = MenuNameOf(path);
             Directory.Delete(path, recursive: true);

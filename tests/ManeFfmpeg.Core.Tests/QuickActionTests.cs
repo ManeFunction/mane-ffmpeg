@@ -199,6 +199,35 @@ public class QuickActionTests(FfmpegFixture media) : IClassFixture<FfmpegFixture
     }
 
     [Fact]
+    public void Uninstalling_removes_every_workflow_of_the_apps_and_no_other()
+    {
+        var calls = new List<string>();
+        var (actions, dir, refreshed) = Workflows(calls);
+        try
+        {
+            var mine = Path.Combine(dir, "My own.workflow", "Contents");
+            Directory.CreateDirectory(mine);
+            File.WriteAllText(Path.Combine(mine, "Info.plist"), "<plist><dict/></plist>");
+            actions.Install(Preset.Share);
+            // A preset deleted since keeps its workflow until now.
+            actions.Install(Preset.ForStorage with { Id = "deleted-since" });
+            calls.Clear();
+            refreshed.Clear();
+
+            actions.RemoveAll();
+
+            Assert.Equal(["My own.workflow"], Directory.GetDirectories(dir).Select(Path.GetFileName));
+            Assert.Equal(2, calls.Count);
+            Assert.All(calls, c => Assert.StartsWith("-", c));
+            Assert.Single(refreshed);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
     public void A_workflow_with_the_same_name_is_left_alone()
     {
         var calls = new List<string>();

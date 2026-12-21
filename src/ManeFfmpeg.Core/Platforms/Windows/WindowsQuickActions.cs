@@ -79,6 +79,13 @@ public sealed class WindowsQuickActions(string classes, Func<string, string> com
         }
     }
 
+    /// <summary>The whole submenu is this app's, so it goes with every command in it.</summary>
+    public void RemoveAll()
+    {
+        Registry.CurrentUser.DeleteSubKeyTree(MenuKey, throwOnMissingSubKey: false);
+        AppLog.Write($"Explorer menu removed: HKCU\\{MenuKey}");
+    }
+
     /// <summary>The key name of the preset's command, or null.</summary>
     private string? ItemOf(string presetId)
     {

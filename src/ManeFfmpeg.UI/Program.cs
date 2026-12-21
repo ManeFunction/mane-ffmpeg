@@ -1,13 +1,15 @@
 ﻿using System.Diagnostics;
+using System.Runtime.InteropServices;
 using Avalonia;
 using ManeFfmpeg.Core.Ffmpeg;
 using ManeFfmpeg.Core.Mpv;
 using ManeFfmpeg.Core.Persistence;
 using ManeFfmpeg.Core.Platforms;
+using ManeFfmpeg.Core.Uninstall;
 
 namespace ManeFfmpeg.UI;
 
-internal static class Program
+internal static partial class Program
 {
     /// <summary>Set for the copy started by <see cref="TryRelaunchForBundledMpv"/>, whose parent waits for it.</summary>
     internal const string RelaunchedVariable = "MANE_FFMPEG_RELAUNCHED";
@@ -24,6 +26,9 @@ internal static class Program
             AppLog.Write($"Unobserved task exception: {e.Exception}");
             e.SetObserved();
         };
+        // Asks in the terminal; needs no window and no libmpv.
+        if (args.Contains(Uninstaller.CommandLineFlag))
+            return Uninstall();
         // A Quick Action conversion needs no libmpv, so it never relaunches for it.
         var conversion = FileConversion.Parse(args);
         if (conversion is null && TryRelaunchForBundledMpv(args) is { } exitCode)
@@ -44,6 +49,28 @@ internal static class Program
     /// that ends it); null for a normal start.
     /// </summary>
     internal static QuickActionBatch? Conversion { get; private set; }
+
+    /// <summary>
+    /// <c>--uninstall</c> (<see cref="UninstallCommand"/>). The Windows app has no console of its own, so it opens one for
+    /// the questions, and keeps it open at the end so the answer can be read.
+    /// </summary>
+    private static int Uninstall()
+    {
+        AppLog.Write("Start: --uninstall");
+        var ownConsole = OperatingSystem.IsWindows() && AllocConsole();
+        var code = UninstallCommand.RunAsync(Console.In, Console.Out, UninstallCommand.ForThisProcess([Environment.ProcessId]))
+            .GetAwaiter().GetResult();
+        if (ownConsole)
+        {
+            Console.Write("Press Enter to close.");
+            Console.ReadLine();
+        }
+        return code;
+    }
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool AllocConsole();
 
     // Avalonia configuration, don't remove; also used by visual designer.
     public static AppBuilder BuildAvaloniaApp()

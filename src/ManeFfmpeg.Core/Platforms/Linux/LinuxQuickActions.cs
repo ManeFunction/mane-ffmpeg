@@ -119,17 +119,37 @@ public sealed partial class LinuxQuickActions(
     public void Remove(string presetId)
     {
         foreach (var location in locations)
+            Delete(location, EntriesOf(location, presetId).ToList());
+    }
+
+    public void RemoveAll()
+    {
+        foreach (var location in locations)
+            Delete(location, AllEntriesOf(location).ToList());
+    }
+
+    private static void Delete(Location location, IReadOnlyList<string> entries)
+    {
+        foreach (var path in entries)
         {
-            foreach (var path in EntriesOf(location, presetId).ToList())
-            {
-                File.Delete(path);
-                AppLog.Write($"{location.FileManager} menu item removed: {path}");
-            }
-            // The empty Scripts → Mane FFmpeg folder would still show as a submenu.
-            if (location.IsScripts && Directory.Exists(ScriptsFolder(location.Directory))
-                && !Directory.EnumerateFileSystemEntries(ScriptsFolder(location.Directory)).Any())
-                Directory.Delete(ScriptsFolder(location.Directory));
+            File.Delete(path);
+            AppLog.Write($"{location.FileManager} menu item removed: {path}");
         }
+        // The empty Scripts → Mane FFmpeg folder would still show as a submenu.
+        if (location.IsScripts && Directory.Exists(ScriptsFolder(location.Directory))
+            && !Directory.EnumerateFileSystemEntries(ScriptsFolder(location.Directory)).Any())
+            Directory.Delete(ScriptsFolder(location.Directory));
+    }
+
+    /// <summary>Every item of this app's in one file manager's folder: scripts with the marker line, or desktop files named like this app's.</summary>
+    private static IEnumerable<string> AllEntriesOf(Location location)
+    {
+        if (!location.IsScripts)
+            return Directory.Exists(location.Directory)
+                ? Directory.EnumerateFiles(location.Directory, "mane-ffmpeg-*" + location.Extension)
+                : [];
+        var folder = ScriptsFolder(location.Directory);
+        return Directory.Exists(folder) ? Directory.EnumerateFiles(folder).Where(p => PresetIdOf(p) is not null) : [];
     }
 
     // Finding the items

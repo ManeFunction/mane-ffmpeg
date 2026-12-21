@@ -42,6 +42,8 @@ public partial class SettingsWindow : Window
         ((SettingsViewModel)DataContext!).ReloadTools();
     }
 
+    private async void OnUninstallClicked(object? sender, RoutedEventArgs e) => await AppUninstall.OfferAsync(this);
+
     private async void OnUpgradeFfmpegClicked(object? sender, RoutedEventArgs e)
     {
         await new SetupWindow(SetupViewModel.ForImageFormats()).ShowModal(this);

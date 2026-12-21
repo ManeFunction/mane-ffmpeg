@@ -24,6 +24,12 @@ public interface IQuickActions
     void Remove(string presetId);
 
     /// <summary>
+    /// Removes every item this app made, whichever preset it was for (presets deleted since included), and nothing else:
+    /// uninstalling. Items are told apart by the app's own marker in them.
+    /// </summary>
+    void RemoveAll();
+
+    /// <summary>
     /// A preset's name on one line, as menus show it ("Mane FFmpeg" when nothing is left); each platform escapes it
     /// further for its own menu.
     /// </summary>

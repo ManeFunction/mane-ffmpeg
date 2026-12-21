@@ -66,6 +66,11 @@ public abstract partial class UnixPlatform : IPlatform
 
     public virtual IQuickActions? QuickActions => null;
 
+    public abstract IReadOnlyList<string> UninstallDataPaths(bool keepSettings);
+    public abstract string UninstallSystemEntriesSummary { get; }
+    public abstract Task<IReadOnlyList<string>> RemoveSystemEntriesAsync();
+    public abstract string UninstallAppPath(string installed);
+
     public virtual bool TryChangeWindowFrame(nint handle, string? handleDescriptor, double topDown, double grow) => false;
 
     // Tools
@@ -262,17 +267,7 @@ public abstract partial class UnixPlatform : IPlatform
             backup={{Quote(backup)}}
             echo "$(date '+%Y-%m-%d %H:%M:%S') Installing {{plan.Version.ToString(3)}} into $installed"
 
-            for pid in {{string.Join(' ', plan.WaitFor)}}; do
-              steps=0
-              while kill -0 "$pid" 2>/dev/null; do
-                steps=$((steps + 1))
-                if [ "$steps" -gt {{QuitWaitSteps}} ]; then
-                  echo "The app (pid $pid) is still running; not updating."
-                  exit 1
-                fi
-                sleep 0.1
-              done
-            done
+            {{WaitForQuitScript(plan.WaitFor, "updating")}}
 
             install_update() {
             {{install}}
@@ -286,6 +281,64 @@ public abstract partial class UnixPlatform : IPlatform
             fi
             {{(plan.CleanUp is { } cleanUp ? $"rm -rf {Quote(cleanUp)}" : "")}}
             {{relaunch}}
+
+            """.ReplaceLineEndings("\n"));
+        MakeExecutable(script);
+        return script;
+    }
+
+    /// <summary>Shell: waits for each of <paramref name="pids"/> to exit, and gives up after a minute.</summary>
+    private static string WaitForQuitScript(IReadOnlyList<int> pids, string notDoing) => $$"""
+        for pid in {{string.Join(' ', pids)}}; do
+          steps=0
+          while kill -0 "$pid" 2>/dev/null; do
+            steps=$((steps + 1))
+            if [ "$steps" -gt {{QuitWaitSteps}} ]; then
+              echo "The app (pid $pid) is still running; not {{notDoing}}."
+              exit 1
+            fi
+            sleep 0.1
+          done
+        done
+        """;
+
+    // Uninstalling
+
+    /// <summary>Shell: run on <c>"$app"</c> just before it's deleted.</summary>
+    protected virtual string BeforeAppRemovedScript => ":";
+
+    public string WriteUninstallScript(string directory, UninstallPlan plan)
+    {
+        Directory.CreateDirectory(directory);
+        var removes = string.Join("\n", plan.Remove.Select(path => $"remove {Quote(path)}"));
+        var app = plan.App is { } installed
+            ? $"""
+                app={Quote(Path.GetFullPath(installed).TrimEnd('/'))}
+                {BeforeAppRemovedScript}
+                remove "$app"
+                """
+            : "echo \"This copy doesn't run from a release package; its files stay.\"";
+        var script = Path.Combine(directory, "mane-ffmpeg-uninstall.sh");
+        File.WriteAllText(script, $$"""
+            #!/bin/sh
+            # Written by Mane FFmpeg: deletes the app and its files once it has quit.
+            exec >>{{Quote(plan.Log)}} 2>&1
+            echo "$(date '+%Y-%m-%d %H:%M:%S') Uninstalling Mane FFmpeg"
+
+            {{WaitForQuitScript(plan.WaitFor, "uninstalling")}}
+
+            failed=0
+            remove() {
+              if [ -e "$1" ] || [ -L "$1" ]; then
+                if rm -rf "$1"; then echo "Removed $1"; else echo "Couldn't remove $1"; failed=1; fi
+              fi
+            }
+
+            {{removes}}
+            {{app}}
+
+            if [ "$failed" = 0 ]; then echo "Uninstalled."; else echo "Uninstalled, except what's listed above."; fi
+            rm -f "$0"
 
             """.ReplaceLineEndings("\n"));
         MakeExecutable(script);

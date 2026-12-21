@@ -236,6 +236,8 @@ public class PresetsViewModelTests
                 throw new IOException("busy");
             Installed.Remove(presetId);
         }
+
+        public void RemoveAll() => Installed.Clear();
     }
 
     [Fact]

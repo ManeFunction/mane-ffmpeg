@@ -56,6 +56,25 @@ public sealed class LinuxQuickActionTests : IDisposable
     }
 
     [UnixFact]
+    public void Uninstalling_removes_every_item_of_the_apps_in_every_file_manager_and_no_other()
+    {
+        Actions().Install(Preset.Share);
+        // Written while Nemo was installed; it's gone now, and so is the preset.
+        Actions().Install(Preset.ForStorage with { Id = "deleted-since" });
+        var ownScript = Path.Combine(Nautilus, "Mane FFmpeg", "my own script");
+        File.WriteAllText(ownScript, "#!/bin/sh\n");
+        var ownService = Path.Combine(Dolphin, "someone-else.desktop");
+        File.WriteAllText(ownService, "[Desktop Entry]\n");
+
+        Actions(nemo: false).RemoveAll();
+
+        Assert.Equal([ownScript], Directory.GetFiles(Path.Combine(Nautilus, "Mane FFmpeg")));
+        Assert.False(Directory.Exists(Path.Combine(Caja, "Mane FFmpeg")));
+        Assert.Equal([ownService], Directory.GetFiles(Dolphin));
+        Assert.Empty(Directory.GetFiles(Nemo));
+    }
+
+    [UnixFact]
     public void A_rename_rewrites_the_items_even_in_a_file_manager_that_was_removed_since()
     {
         Actions().Install(Preset.Share);

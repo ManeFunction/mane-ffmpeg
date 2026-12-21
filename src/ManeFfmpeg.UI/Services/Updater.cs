@@ -170,6 +170,19 @@ public sealed class Updater
         (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Shutdown();
     }
 
+    /// <summary>Drops a downloaded update, so quitting doesn't install it: the app is being uninstalled.</summary>
+    public void DiscardPending()
+    {
+        if (_pending is null)
+            return;
+        AppLog.Write($"Update: dropping {_pending.Version.ToString(3)}");
+        _pending = null;
+        UpdateInstaller.CleanUp();
+    }
+
+    /// <summary>This process, and on macOS the one Program relaunched it from.</summary>
+    public static IReadOnlyList<int> OwnProcesses() => ProcessesToWaitFor();
+
     /// <summary>Installs a downloaded update after the app has exited ("Install on Quit"). Call when the app exits.</summary>
     public void ApplyPendingOnExit() => TryApply(relaunch: false, []);
 
