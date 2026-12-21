@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [3.2.2] - 2026-12-21
+
 ### Added
 - **Settings → Uninstall…** removes Mane FFmpeg and everything it made: the right-click menu items of every preset, the
   `.mfvp` file type, presets and settings, caches, logs and temporary files, and the app itself, once it has quit. A
