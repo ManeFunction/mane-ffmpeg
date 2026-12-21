@@ -18,22 +18,17 @@ public sealed partial class WindowsPlatform
             ? [Path.Combine(LocalAppData, AppPaths.AppName)]
             : [ConfigDirectory, Path.Combine(LocalAppData, AppPaths.AppName)];
 
-    public string UninstallSystemEntriesSummary =>
-        "its submenu in Explorer's right-click menu, the .mfvp file type and its notification entry";
-
-    public async Task<IReadOnlyList<string>> RemoveSystemEntriesAsync()
-    {
-        var problems = new List<string>();
-        UninstallSteps.Try(problems, "remove the right-click menu", () => QuickActions!.RemoveAll());
-        await UninstallSteps.TryAsync(problems, "unregister .mfvp projects", async () =>
+    public IReadOnlyList<UninstallStep> UninstallSteps =>
+    [
+        new("Submenu in Explorer's right-click menu", () => QuickActions!.RemoveAll()),
+        new("Project file type (.mfvp)", async () =>
         {
             await UnregisterProjectFilesAsync();
             RemoveEmptyExtensionKey();
-        });
-        UninstallSteps.Try(problems, "remove the notification entry",
-            () => Registry.CurrentUser.DeleteSubKeyTree($@"{Classes}\AppUserModelId\{AppUserModelId}", throwOnMissingSubKey: false));
-        return problems;
-    }
+        }),
+        new("Notification entry",
+            () => Registry.CurrentUser.DeleteSubKeyTree($@"{Classes}\AppUserModelId\{AppUserModelId}", throwOnMissingSubKey: false)),
+    ];
 
     /// <summary>The .mfvp key the app made, once unregistering left nothing in it but its own values.</summary>
     private static void RemoveEmptyExtensionKey()

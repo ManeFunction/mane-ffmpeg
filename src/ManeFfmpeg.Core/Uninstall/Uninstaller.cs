@@ -7,7 +7,7 @@ namespace ManeFfmpeg.Core.Uninstall;
 
 /// <summary>
 /// Removes the app and everything it made: right-click menu items, the .mfvp file type and the platform's other
-/// entries go first, while the app runs (<see cref="IPlatform.RemoveSystemEntriesAsync"/>); then a script deletes the
+/// entries go first, while the app runs (<see cref="IPlatform.UninstallSteps"/>); then a script deletes the
 /// app's folders and the app itself once it has quit, like an update replaces it (<see cref="IPlatform.WriteUninstallScript"/>).
 /// ffmpeg, libmpv and the package managers stay, as do the user's projects and videos.
 /// </summary>
@@ -45,14 +45,15 @@ public static class Uninstaller
         var appLine = app is not null
             ? $"The app: {app}"
             : $"Not the app's own files: this copy doesn't run from a release package ({Environment.ProcessPath})";
-        var summary = Platform.Current.UninstallSystemEntriesSummary;
         return string.Join("\n",
+        [
             "This removes:",
-            $"• {char.ToUpperInvariant(summary[0])}{summary[1..]}",
+            .. Platform.Current.UninstallSteps.Select(step => $"• {step.What}"),
             $"• {settings}",
             $"• {appLine}",
             "",
-            "ffmpeg, libmpv and other tools stay installed, and your projects and videos aren't touched.");
+            "ffmpeg, libmpv and other tools stay installed, and your projects and videos aren't touched.",
+        ]);
     }
 
     /// <summary>
@@ -88,9 +89,29 @@ public static class Uninstaller
         var platform = Platform.Current;
         var app = AppPath();
         AppLog.Write($"Uninstall: starting (keep settings: {keepSettings}, app: {app ?? "not a release package"}); log in {LogPath}");
-        var problems = await platform.RemoveSystemEntriesAsync();
+        var problems = await RemoveSystemEntriesAsync(platform.UninstallSteps);
         var plan = new UninstallPlan(app, DataPaths(keepSettings), waitFor, LogPath);
         return new PreparedUninstall(problems, platform.WriteUninstallScript(ScriptDirectory, plan));
+    }
+
+    /// <summary>Runs every step, even after one failed; returns what each failure left, one line each.</summary>
+    private static async Task<IReadOnlyList<string>> RemoveSystemEntriesAsync(IReadOnlyList<UninstallStep> steps)
+    {
+        var problems = new List<string>();
+        foreach (var step in steps)
+        {
+            try
+            {
+                await step.Run();
+            }
+            catch (Exception ex)
+            {
+                var problem = $"Not removed: {step.What} ({ex.Message})";
+                AppLog.Write($"Uninstall: {problem}");
+                problems.Add(problem);
+            }
+        }
+        return problems;
     }
 
     /// <summary>Starts the script from <see cref="PrepareAsync"/>; the caller quits next. Throws when it can't start.</summary>

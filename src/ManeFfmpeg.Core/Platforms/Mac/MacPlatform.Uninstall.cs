@@ -22,19 +22,15 @@ public sealed partial class MacPlatform
         Path.Combine(Home, "Library", "Saved Application State", BundleIdentifier + ".savedState"),
     ];
 
-    public override string UninstallSystemEntriesSummary => "the Quick Actions it added to Finder and its .mfvp file type";
-
-    public override async Task<IReadOnlyList<string>> RemoveSystemEntriesAsync()
-    {
-        var problems = new List<string>();
-        UninstallSteps.Try(problems, "remove the Quick Actions", () => QuickActions!.RemoveAll());
-        await UninstallSteps.TryAsync(problems, "unregister .mfvp projects", async () =>
+    public override IReadOnlyList<UninstallStep> UninstallSteps =>
+    [
+        new("Quick Actions in Finder", () => QuickActions!.RemoveAll()),
+        new("Project file type (.mfvp)", async () =>
         {
             if (CanRegisterProjectFiles && await IsProjectFileHandlerAsync())
                 await UnregisterProjectFilesAsync();
-        });
-        return problems;
-    }
+        }),
+    ];
 
     public override string UninstallAppPath(string installed) => installed;
 

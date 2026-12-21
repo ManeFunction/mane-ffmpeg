@@ -67,8 +67,7 @@ public abstract partial class UnixPlatform : IPlatform
     public virtual IQuickActions? QuickActions => null;
 
     public abstract IReadOnlyList<string> UninstallDataPaths(bool keepSettings);
-    public abstract string UninstallSystemEntriesSummary { get; }
-    public abstract Task<IReadOnlyList<string>> RemoveSystemEntriesAsync();
+    public abstract IReadOnlyList<UninstallStep> UninstallSteps { get; }
     public abstract string UninstallAppPath(string installed);
 
     public virtual bool TryChangeWindowFrame(nint handle, string? handleDescriptor, double topDown, double grow) => false;

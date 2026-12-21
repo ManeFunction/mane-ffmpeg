@@ -185,6 +185,13 @@ public class UninstallPlanTests
     }
 
     [Fact]
+    public void Every_platform_lists_its_entries_for_the_confirmation()
+    {
+        foreach (var platform in new IPlatform[] { new MacPlatform(), new LinuxPlatform(), new WindowsPlatform() })
+            Assert.Contains(platform.UninstallSteps, step => step.What.Contains(".mfvp", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Temporary_files_always_go()
     {
         Assert.Contains(Persistence.AppPaths.TempDirectory, Uninstaller.DataPaths(keepSettings: true));

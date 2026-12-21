@@ -191,14 +191,11 @@ public interface IPlatform
     /// </summary>
     IReadOnlyList<string> UninstallDataPaths(bool keepSettings);
 
-    /// <summary>What <see cref="RemoveSystemEntriesAsync"/> removes, as a phrase for the confirmation.</summary>
-    string UninstallSystemEntriesSummary { get; }
-
     /// <summary>
-    /// Removes what the app registered with the system: every preset's right-click menu item, the .mfvp file type, and
-    /// the platform's own entries. Runs while the app still runs; returns what couldn't be removed, one line each.
+    /// What the app registered with the system, to remove while the app still runs: every preset's right-click menu
+    /// item, the .mfvp file type, and the platform's own entries.
     /// </summary>
-    Task<IReadOnlyList<string>> RemoveSystemEntriesAsync();
+    IReadOnlyList<UninstallStep> UninstallSteps { get; }
 
     /// <summary>What uninstalling deletes of the copy whose <see cref="UpdateInstalledPath"/> is <paramref name="installed"/>.</summary>
     string UninstallAppPath(string installed);
