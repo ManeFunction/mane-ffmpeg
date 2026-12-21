@@ -175,7 +175,11 @@ public sealed partial class PresetsViewModel : ViewModelBase
         ? "Everything ffmpeg accepts between the inputs and the output file. Only the audio is saved: inputs, -map, -ss/-t and the output name are filled in by the editor; -af is applied after the clips are joined."
         : "Everything ffmpeg accepts between the inputs and the output file. Inputs, -map, -ss/-t and the output name are filled in by the editor; -vf/-af are applied after the clips are joined.";
 
-    private void Reload(string? selectId)
+    /// <summary>
+    /// Refills the list and selects <paramref name="selectId"/> (or the first preset), then shows
+    /// <paramref name="quickActionError"/>: after the selection, since selecting a preset clears the message.
+    /// </summary>
+    private void Reload(string? selectId, string? quickActionError = null)
     {
         _reloading = true;
         Presets.Clear();
@@ -187,6 +191,8 @@ public sealed partial class PresetsViewModel : ViewModelBase
         OnPropertyChanged(nameof(ListSelection));
         MoveUpCommand.NotifyCanExecuteChanged();
         MoveDownCommand.NotifyCanExecuteChanged();
+        if (quickActionError is not null)
+            ShowQuickActionError(quickActionError);
     }
 
     partial void OnSelectedChanged(Preset? value)
@@ -245,9 +251,7 @@ public sealed partial class PresetsViewModel : ViewModelBase
         if (Selected is not { } preset)
             return;
         var updated = Edited(preset);
-        var error = _library.Save(updated);
-        Reload(updated.Id);
-        ShowQuickActionError(error);
+        Reload(updated.Id, _library.Save(updated));
     }
 
     /// <summary><paramref name="preset"/> with the editor's fields, trimmed and defaulted as they're saved.</summary>
@@ -269,10 +273,7 @@ public sealed partial class PresetsViewModel : ViewModelBase
         ShowQuickActionError(error);
     }
 
-    /// <summary>
-    /// Shows why a menu item couldn't be changed. Called after the list is reloaded, since selecting a preset clears
-    /// the message.
-    /// </summary>
+    /// <summary>Shows why a menu item couldn't be changed; selecting a preset clears it (see <see cref="Reload"/>).</summary>
     private void ShowQuickActionError(string? error)
     {
         _quickActionError = error;
@@ -316,11 +317,9 @@ public sealed partial class PresetsViewModel : ViewModelBase
         if (Selected is not { } preset)
             return;
         var index = Presets.IndexOf(preset);
-        var error = _library.Delete(preset.Id);
-        Reload(Presets.ElementAtOrDefault(Math.Max(0, index - 1))?.Id);
-        if (index > 0 && index - 1 < Presets.Count)
-            Selected = Presets[index - 1];
-        ShowQuickActionError(error);
+        // The one before it, or the new first preset when it was the first.
+        var next = index > 0 ? Presets[index - 1].Id : null;
+        Reload(next, _library.Delete(preset.Id));
     }
 
     private bool CanMoveUp() => Selected is not null && Presets.IndexOf(Selected) > 0;
@@ -350,7 +349,6 @@ public sealed partial class PresetsViewModel : ViewModelBase
         if (!await ResolveEditsAsync())
             return;
         var error = _library.RestoreBuiltIns();
-        Reload(Selected?.Id);
-        ShowQuickActionError(error);
+        Reload(Selected?.Id, error);
     }
 }
