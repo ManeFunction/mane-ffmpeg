@@ -48,97 +48,102 @@ public sealed partial class WindowsPlatform
                 : "Start-Process -FilePath (Join-Path $installed 'ManeFfmpeg.exe') -WorkingDirectory $installed";
 
         var script = Path.Combine(directory, "apply-update.ps1");
-        WritePowerShellScript(script, $$"""
-            # Written by Mane FFmpeg: installs {{plan.Version.ToString(3)}} once the app has quit.
-            $installed = {{PowerShellQuote(installed)}}
-            $staged = {{PowerShellQuote(plan.Staged)}}
-            $incoming = {{PowerShellQuote(incoming)}}
-            $backup = {{PowerShellQuote(backup)}}
-            {{AfterQuitPreamble(plan.Log, $"Installing {plan.Version.ToString(3)} into $installed", plan.WaitFor, "updating")}}
+        WriteAfterQuitScript(script, new AfterQuitScript(
+            Purpose: $"installs {plan.Version.ToString(3)} once the app has quit.",
+            plan.Log,
+            Started: $"Installing {plan.Version.ToString(3)} into $installed",
+            plan.WaitFor,
+            NotDoing: "updating",
+            Setup: $"""
+                $installed = {PowerShellQuote(installed)}
+                $staged = {PowerShellQuote(plan.Staged)}
+                $incoming = {PowerShellQuote(incoming)}
+                $backup = {PowerShellQuote(backup)}
+                """,
+            Body: $$"""
+                function Remove-Entry([string]$path) {
+                  if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Recurse -Force -ErrorAction SilentlyContinue }
+                }
 
-            function Remove-Entry([string]$path) {
-              if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Recurse -Force -ErrorAction SilentlyContinue }
-            }
-
-            # Antivirus scanners and the indexer hold files open for a moment after the app quits.
-            function Move-Entry([string]$from, [string]$to, [int]$tries = 40) {
-              for ($try = 1; $try -le $tries; $try++) {
-                try { Move-Item -LiteralPath $from -Destination $to -ErrorAction Stop; return $true }
-                catch { $failure = $_; if ($try -lt $tries) { Start-Sleep -Milliseconds 250 } }
-              }
-              Log "Couldn't move $from to ${to}: $failure"
-              return $false
-            }
-
-            # Takes out the new entries Swap-Contents placed, then moves the old ones back.
-            function Restore-Contents([string[]]$placed) {
-              foreach ($name in $placed) { Remove-Entry (Join-Path $installed $name) }
-              foreach ($item in @(Get-ChildItem -LiteralPath $backup -Force)) {
-                $null = Move-Entry $item.FullName (Join-Path $installed $item.Name)
-              }
-              if (@(Get-ChildItem -LiteralPath $backup -Force).Count -eq 0) { Remove-Entry $backup }
-              else { Log "Part of the old version is still in $backup." }
-            }
-
-            # A folder some process has as its current folder (a Command Prompt opened there, say) or that a sync client
-            # such as OneDrive holds can't be renamed, but what's inside it can be moved: the old entries go to the backup
-            # folder and the new ones take their place.
-            function Swap-Contents {
-              Remove-Entry $backup
-              try { $null = New-Item -ItemType Directory -Path $backup -ErrorAction Stop }
-              catch {
-                Log "Couldn't create ${backup}: $_"
-                return $false
-              }
-              foreach ($item in @(Get-ChildItem -LiteralPath $installed -Force)) {
-                if (-not (Move-Entry $item.FullName (Join-Path $backup $item.Name))) {
-                  Restore-Contents @()
+                # Antivirus scanners and the indexer hold files open for a moment after the app quits.
+                function Move-Entry([string]$from, [string]$to, [int]$tries = 40) {
+                  for ($try = 1; $try -le $tries; $try++) {
+                    try { Move-Item -LiteralPath $from -Destination $to -ErrorAction Stop; return $true }
+                    catch { $failure = $_; if ($try -lt $tries) { Start-Sleep -Milliseconds 250 } }
+                  }
+                  Log "Couldn't move $from to ${to}: $failure"
                   return $false
                 }
-              }
-              $placed = @()
-              foreach ($item in @(Get-ChildItem -LiteralPath $incoming -Force)) {
-                if (-not (Move-Entry $item.FullName (Join-Path $installed $item.Name))) {
-                  Restore-Contents $placed
-                  return $false
-                }
-                $placed += $item.Name
-              }
-              Remove-Entry $incoming
-              Remove-Entry $backup
-              return $true
-            }
 
-            function Install-Update {
-              Remove-Entry $incoming
-              Remove-Entry $backup
-              try { Copy-Item -LiteralPath $staged -Destination $incoming -Recurse -ErrorAction Stop }
-              catch {
-                Log "Couldn't copy the new version next to the old one: $_"
-                Remove-Entry $incoming
-                return $false
-              }
-              # Renaming swaps the whole folder at once. Only a few tries: what blocks a folder rename usually stays.
-              if (Move-Entry $installed $backup 8) {
-                if (Move-Entry $incoming $installed) {
+                # Takes out the new entries Swap-Contents placed, then moves the old ones back.
+                function Restore-Contents([string[]]$placed) {
+                  foreach ($name in $placed) { Remove-Entry (Join-Path $installed $name) }
+                  foreach ($item in @(Get-ChildItem -LiteralPath $backup -Force)) {
+                    $null = Move-Entry $item.FullName (Join-Path $installed $item.Name)
+                  }
+                  if (@(Get-ChildItem -LiteralPath $backup -Force).Count -eq 0) { Remove-Entry $backup }
+                  else { Log "Part of the old version is still in $backup." }
+                }
+
+                # A folder some process has as its current folder (a Command Prompt opened there, say) or that a sync client
+                # such as OneDrive holds can't be renamed, but what's inside it can be moved: the old entries go to the backup
+                # folder and the new ones take their place.
+                function Swap-Contents {
+                  Remove-Entry $backup
+                  try { $null = New-Item -ItemType Directory -Path $backup -ErrorAction Stop }
+                  catch {
+                    Log "Couldn't create ${backup}: $_"
+                    return $false
+                  }
+                  foreach ($item in @(Get-ChildItem -LiteralPath $installed -Force)) {
+                    if (-not (Move-Entry $item.FullName (Join-Path $backup $item.Name))) {
+                      Restore-Contents @()
+                      return $false
+                    }
+                  }
+                  $placed = @()
+                  foreach ($item in @(Get-ChildItem -LiteralPath $incoming -Force)) {
+                    if (-not (Move-Entry $item.FullName (Join-Path $installed $item.Name))) {
+                      Restore-Contents $placed
+                      return $false
+                    }
+                    $placed += $item.Name
+                  }
+                  Remove-Entry $incoming
                   Remove-Entry $backup
                   return $true
                 }
-                Log "Couldn't put the new version in place; restoring the old one."
-                if (Move-Entry $backup $installed) { Remove-Entry $incoming }
-                return $false
-              }
-              Log "Couldn't move the old folder aside; replacing what's inside it instead."
-              if (Swap-Contents) { return $true }
-              Remove-Entry $incoming
-              return $false
-            }
 
-            if (Install-Update) { Log "Installed." } else { Log "The update failed; the old version stays." }
-            {{(plan.CleanUp is { } cleanUp ? $"Remove-Entry {PowerShellQuote(cleanUp)}" : "")}}
-            {{relaunch}}
+                function Install-Update {
+                  Remove-Entry $incoming
+                  Remove-Entry $backup
+                  try { Copy-Item -LiteralPath $staged -Destination $incoming -Recurse -ErrorAction Stop }
+                  catch {
+                    Log "Couldn't copy the new version next to the old one: $_"
+                    Remove-Entry $incoming
+                    return $false
+                  }
+                  # Renaming swaps the whole folder at once. Only a few tries: what blocks a folder rename usually stays.
+                  if (Move-Entry $installed $backup 8) {
+                    if (Move-Entry $incoming $installed) {
+                      Remove-Entry $backup
+                      return $true
+                    }
+                    Log "Couldn't put the new version in place; restoring the old one."
+                    if (Move-Entry $backup $installed) { Remove-Entry $incoming }
+                    return $false
+                  }
+                  Log "Couldn't move the old folder aside; replacing what's inside it instead."
+                  if (Swap-Contents) { return $true }
+                  Remove-Entry $incoming
+                  return $false
+                }
 
-            """);
+                if (Install-Update) { Log "Installed." } else { Log "The update failed; the old version stays." }
+                {{(plan.CleanUp is { } cleanUp ? $"Remove-Entry {PowerShellQuote(cleanUp)}" : "")}}
+                {{relaunch}}
+                """,
+            DeleteItself: false));
         return script;
     }
 

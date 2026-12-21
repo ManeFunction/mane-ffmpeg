@@ -55,34 +55,36 @@ public sealed partial class WindowsPlatform : IUninstallSupport
             ? $"Remove-WithRetry {PowerShellQuote(Path.GetFullPath(installed).TrimEnd('\\', '/'))}"
             : "Log \"This copy doesn't run from a release package; its files stay.\"";
         var script = Path.Combine(directory, "mane-ffmpeg-uninstall.ps1");
-        WritePowerShellScript(script, $$"""
-            # Written by Mane FFmpeg: deletes the app and its files once it has quit.
-            {{AfterQuitPreamble(plan.Log, "Uninstalling Mane FFmpeg", plan.WaitFor, "uninstalling")}}
-
-            $failed = $false
-            # Antivirus scanners and the indexer hold files open for a moment after the app quits; unlike the update
-            # script's Remove-Entry, this one retries, logs and remembers a failure.
-            function Remove-WithRetry([string]$path) {
-              if (-not (Test-Path -LiteralPath $path)) { return }
-              for ($try = 1; $try -le 40; $try++) {
-                try {
-                  Remove-Item -LiteralPath $path -Recurse -Force -ErrorAction Stop
-                  Log "Removed $path"
-                  return
+        WriteAfterQuitScript(script, new AfterQuitScript(
+            Purpose: "deletes the app and its files once it has quit.",
+            plan.Log,
+            Started: "Uninstalling Mane FFmpeg",
+            plan.WaitFor,
+            NotDoing: "uninstalling",
+            Setup: "$failed = $false",
+            Body: $$"""
+                # Antivirus scanners and the indexer hold files open for a moment after the app quits; unlike the update
+                # script's Remove-Entry, this one retries, logs and remembers a failure.
+                function Remove-WithRetry([string]$path) {
+                  if (-not (Test-Path -LiteralPath $path)) { return }
+                  for ($try = 1; $try -le 40; $try++) {
+                    try {
+                      Remove-Item -LiteralPath $path -Recurse -Force -ErrorAction Stop
+                      Log "Removed $path"
+                      return
+                    }
+                    catch { $failure = $_; Start-Sleep -Milliseconds 250 }
+                  }
+                  Log "Couldn't remove ${path}: $failure"
+                  $script:failed = $true
                 }
-                catch { $failure = $_; Start-Sleep -Milliseconds 250 }
-              }
-              Log "Couldn't remove ${path}: $failure"
-              $script:failed = $true
-            }
 
-            {{removes}}
-            {{app}}
+                {{removes}}
+                {{app}}
 
-            if ($failed) { Log "Uninstalled, except what's listed above." } else { Log "Uninstalled." }
-            Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue
-
-            """);
+                if ($failed) { Log "Uninstalled, except what's listed above." } else { Log "Uninstalled." }
+                """,
+            DeleteItself: true));
         return script;
     }
 }

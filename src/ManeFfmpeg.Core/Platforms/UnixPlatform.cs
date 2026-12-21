@@ -256,51 +256,65 @@ public abstract partial class UnixPlatform : IPlatform, IUninstallSupport
         var relaunch = plan.Relaunch ? RelaunchScript(reopen) : "";
 
         var script = Path.Combine(directory, "apply-update.sh");
-        File.WriteAllText(script, $$"""
-            #!/bin/sh
-            # Written by Mane FFmpeg: installs {{plan.Version.ToString(3)}} once the app has quit.
-            mkdir -p {{Quote(Path.GetDirectoryName(plan.Log)!)}}
-            exec >>{{Quote(plan.Log)}} 2>&1
-            installed={{Quote(installed)}}
-            staged={{Quote(plan.Staged)}}
-            incoming={{Quote(incoming)}}
-            backup={{Quote(backup)}}
-            echo "$(date '+%Y-%m-%d %H:%M:%S') Installing {{plan.Version.ToString(3)}} into $installed"
+        WriteAfterQuitScript(script, new AfterQuitScript(
+            Purpose: $"installs {plan.Version.ToString(3)} once the app has quit.",
+            plan.Log,
+            Started: $"Installing {plan.Version.ToString(3)} into $installed",
+            plan.WaitFor,
+            NotDoing: "updating",
+            Setup: $"""
+                installed={Quote(installed)}
+                staged={Quote(plan.Staged)}
+                incoming={Quote(incoming)}
+                backup={Quote(backup)}
+                """,
+            Body: $$"""
+                install_update() {
+                {{install}}
+                  {{AfterInstallScript}}
+                }
 
-            {{WaitForQuitScript(plan.WaitFor, "updating")}}
-
-            install_update() {
-            {{install}}
-              {{AfterInstallScript}}
-            }
-
-            if install_update; then
-              echo "Installed."
-            else
-              echo "The update failed; the old version stays."
-            fi
-            {{(plan.CleanUp is { } cleanUp ? $"rm -rf {Quote(cleanUp)}" : "")}}
-            {{relaunch}}
-
-            """.ReplaceLineEndings("\n"));
-        MakeExecutable(script);
+                if install_update; then
+                  echo "Installed."
+                else
+                  echo "The update failed; the old version stays."
+                fi
+                {{(plan.CleanUp is { } cleanUp ? $"rm -rf {Quote(cleanUp)}" : "")}}
+                {{relaunch}}
+                """,
+            DeleteItself: false));
         return script;
     }
 
-    /// <summary>Shell: waits for each of <paramref name="pids"/> to exit, and gives up after a minute.</summary>
-    private static string WaitForQuitScript(IReadOnlyList<int> pids, string notDoing) => $$"""
-        for pid in {{string.Join(' ', pids)}}; do
-          steps=0
-          while kill -0 "$pid" 2>/dev/null; do
-            steps=$((steps + 1))
-            if [ "$steps" -gt {{QuitWaitSteps}} ]; then
-              echo "The app (pid $pid) is still running; not {{notDoing}}."
-              exit 1
-            fi
-            sleep 0.1
-          done
-        done
-        """;
+    /// <summary>Writes <paramref name="script"/> as an executable /bin/sh script at <paramref name="path"/>.</summary>
+    private static void WriteAfterQuitScript(string path, AfterQuitScript script)
+    {
+        File.WriteAllText(path, $$"""
+            #!/bin/sh
+            # Written by Mane FFmpeg: {{script.Purpose}}
+            mkdir -p {{Quote(Path.GetDirectoryName(script.Log)!)}}
+            exec >>{{Quote(script.Log)}} 2>&1
+            {{script.Setup}}
+            echo "$(date '+%Y-%m-%d %H:%M:%S') {{script.Started}}"
+
+            for pid in {{string.Join(' ', script.WaitFor)}}; do
+              steps=0
+              while kill -0 "$pid" 2>/dev/null; do
+                steps=$((steps + 1))
+                if [ "$steps" -gt {{QuitWaitSteps}} ]; then
+                  echo "The app (pid $pid) is still running; not {{script.NotDoing}}."
+                  exit 1
+                fi
+                sleep 0.1
+              done
+            done
+
+            {{script.Body}}
+            {{(script.DeleteItself ? "rm -f \"$0\"" : "")}}
+
+            """.ReplaceLineEndings("\n"));
+        MakeExecutable(path);
+    }
 
     // Uninstalling
 
@@ -319,29 +333,26 @@ public abstract partial class UnixPlatform : IPlatform, IUninstallSupport
                 """
             : "echo \"This copy doesn't run from a release package; its files stay.\"";
         var script = Path.Combine(directory, "mane-ffmpeg-uninstall.sh");
-        File.WriteAllText(script, $$"""
-            #!/bin/sh
-            # Written by Mane FFmpeg: deletes the app and its files once it has quit.
-            exec >>{{Quote(plan.Log)}} 2>&1
-            echo "$(date '+%Y-%m-%d %H:%M:%S') Uninstalling Mane FFmpeg"
+        WriteAfterQuitScript(script, new AfterQuitScript(
+            Purpose: "deletes the app and its files once it has quit.",
+            plan.Log,
+            Started: "Uninstalling Mane FFmpeg",
+            plan.WaitFor,
+            NotDoing: "uninstalling",
+            Setup: "failed=0",
+            Body: $$"""
+                remove() {
+                  if [ -e "$1" ] || [ -L "$1" ]; then
+                    if rm -rf "$1"; then echo "Removed $1"; else echo "Couldn't remove $1"; failed=1; fi
+                  fi
+                }
 
-            {{WaitForQuitScript(plan.WaitFor, "uninstalling")}}
+                {{removes}}
+                {{app}}
 
-            failed=0
-            remove() {
-              if [ -e "$1" ] || [ -L "$1" ]; then
-                if rm -rf "$1"; then echo "Removed $1"; else echo "Couldn't remove $1"; failed=1; fi
-              fi
-            }
-
-            {{removes}}
-            {{app}}
-
-            if [ "$failed" = 0 ]; then echo "Uninstalled."; else echo "Uninstalled, except what's listed above."; fi
-            rm -f "$0"
-
-            """.ReplaceLineEndings("\n"));
-        MakeExecutable(script);
+                if [ "$failed" = 0 ]; then echo "Uninstalled."; else echo "Uninstalled, except what's listed above."; fi
+                """,
+            DeleteItself: true));
         return script;
     }
 
