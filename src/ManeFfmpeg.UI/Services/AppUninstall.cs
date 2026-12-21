@@ -42,28 +42,43 @@ public static class AppUninstall
             return;
         }
 
-        IReadOnlyList<string> problems;
+        PreparedUninstall prepared;
         try
         {
-            problems = await Uninstaller.StartAsync(keepSettings, self);
+            prepared = await Uninstaller.PrepareAsync(keepSettings, self);
         }
         catch (Exception ex)
         {
-            AppLog.Write($"Uninstall: couldn't start: {ex}");
-            if (windows.FirstOrDefault() is { } window)
-                await Dialogs.InfoAsync(window, "Couldn't uninstall", ex.Message);
+            await CouldntUninstallAsync(windows, ex);
             return;
         }
         // Quitting must not install a downloaded update into the folder being deleted.
         Updater.Instance.DiscardPending();
-        if (problems.Count > 0 && windows.FirstOrDefault() is { } first)
+        if (prepared.Problems.Count > 0 && windows.FirstOrDefault() is { } first)
             await Dialogs.InfoAsync(first, "Some entries stay",
-                string.Join("\n", problems) + $"\n\nEverything else is removed when the app quits. Details: {Uninstaller.LogPath}");
+                string.Join("\n", prepared.Problems) + $"\n\nEverything else is removed when the app quits. Details: {Uninstaller.LogPath}");
+        // Only now: the script waits for the app to quit just so long, and the dialog above can stay open for any time.
+        try
+        {
+            Uninstaller.Start(prepared);
+        }
+        catch (Exception ex)
+        {
+            await CouldntUninstallAsync(windows, ex);
+            return;
+        }
         foreach (var window in windows)
         {
             window.StopExport();
             window.ForceClose();
         }
         (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Shutdown();
+    }
+
+    private static async Task CouldntUninstallAsync(IReadOnlyList<MainWindow> windows, Exception ex)
+    {
+        AppLog.Write($"Uninstall: couldn't start: {ex}");
+        if (windows.FirstOrDefault() is { } window)
+            await Dialogs.InfoAsync(window, "Couldn't uninstall", ex.Message);
     }
 }

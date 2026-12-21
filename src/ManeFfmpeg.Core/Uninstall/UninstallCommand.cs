@@ -3,11 +3,13 @@ namespace ManeFfmpeg.Core.Uninstall;
 /// <summary>What the command runs: <see cref="Uninstaller"/>'s steps, or test doubles.</summary>
 /// <param name="OtherCopies">Running copies of the app that block uninstalling.</param>
 /// <param name="Describe">The confirmation text for a settings choice (<see cref="Uninstaller.Describe"/>).</param>
-/// <param name="Start">Uninstalls, keeping the settings or not; returns what couldn't be removed.</param>
+/// <param name="Prepare">Removes the system entries and writes the script, keeping the settings or not.</param>
+/// <param name="Start">Starts the prepared script.</param>
 public sealed record UninstallActions(
     Func<IReadOnlyList<int>> OtherCopies,
     Func<bool, string> Describe,
-    Func<bool, Task<IReadOnlyList<string>>> Start);
+    Func<bool, Task<PreparedUninstall>> Prepare,
+    Action<PreparedUninstall> Start);
 
 /// <summary>
 /// <c>--uninstall</c>: asks in the terminal whether to keep the presets and settings and whether to go ahead, each with
@@ -18,10 +20,15 @@ public static class UninstallCommand
     public static UninstallActions ForThisProcess(IReadOnlyList<int> self) =>
         new(() => Uninstaller.OtherCopies(self),
             keep => Uninstaller.Describe(keep, Uninstaller.AppPath()),
-            keep => Uninstaller.StartAsync(keep, self));
+            keep => Uninstaller.PrepareAsync(keep, self),
+            Uninstaller.Start);
 
-    /// <summary>Returns the exit code: 0 when uninstalling started, 1 when nothing was removed.</summary>
-    public static async Task<int> RunAsync(TextReader input, TextWriter output, UninstallActions actions)
+    /// <summary>
+    /// Returns the exit code: 0 when uninstalling started, 1 when it didn't. <paramref name="beforeStart"/> runs last,
+    /// before the script starts: the script waits for this process only so long, so it mustn't start while the
+    /// command still waits on the user (a "Press Enter" to close its console, say).
+    /// </summary>
+    public static async Task<int> RunAsync(TextReader input, TextWriter output, UninstallActions actions, Action? beforeStart = null)
     {
         if (actions.OtherCopies().Count > 0)
         {
@@ -36,19 +43,29 @@ public static class UninstallCommand
         if (Ask(input, output, "Uninstall Mane FFmpeg?") is not true)
             return NothingRemoved(output);
 
-        IReadOnlyList<string> problems;
+        PreparedUninstall prepared;
         try
         {
-            problems = await actions.Start(keep);
+            prepared = await actions.Prepare(keep);
         }
         catch (Exception ex)
         {
             output.WriteLine($"Couldn't uninstall: {ex.Message}");
             return 1;
         }
-        foreach (var problem in problems)
+        foreach (var problem in prepared.Problems)
             output.WriteLine(problem);
         output.WriteLine($"The rest is removed in the background once this command ends. Details: {Uninstaller.LogPath}");
+        beforeStart?.Invoke();
+        try
+        {
+            actions.Start(prepared);
+        }
+        catch (Exception ex)
+        {
+            output.WriteLine($"Couldn't uninstall: {ex.Message}");
+            return 1;
+        }
         return 0;
     }
 

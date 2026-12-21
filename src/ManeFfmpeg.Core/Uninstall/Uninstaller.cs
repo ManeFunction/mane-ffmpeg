@@ -75,19 +75,29 @@ public static class Uninstaller
     }
 
     /// <summary>
-    /// Removes the system entries, then starts the script that deletes the rest once every process in
-    /// <paramref name="waitFor"/> has exited; the caller quits next. Returns what couldn't be removed now (the script
-    /// runs anyway). Throws when the script can't be started, with nothing deleted but the system entries.
+    /// Removes the system entries and writes the script that deletes the rest once every process in
+    /// <paramref name="waitFor"/> has exited. Returns what couldn't be removed now (the script deletes the rest anyway).
+    /// Throws when the script can't be written, with nothing deleted but the system entries.
     /// </summary>
-    public static async Task<IReadOnlyList<string>> StartAsync(bool keepSettings, IReadOnlyList<int> waitFor)
+    /// <remarks>
+    /// The script gives up when the app hasn't quit within a minute, so the caller starts it with <see cref="Start"/>
+    /// only once nothing waits on the user any more, just before quitting.
+    /// </remarks>
+    public static async Task<PreparedUninstall> PrepareAsync(bool keepSettings, IReadOnlyList<int> waitFor)
     {
         var platform = Platform.Current;
         var app = AppPath();
         AppLog.Write($"Uninstall: starting (keep settings: {keepSettings}, app: {app ?? "not a release package"}); log in {LogPath}");
         var problems = await platform.RemoveSystemEntriesAsync();
         var plan = new UninstallPlan(app, DataPaths(keepSettings), waitFor, LogPath);
-        var script = platform.WriteUninstallScript(ScriptDirectory, plan);
-        platform.StartUpdateScript(script);
-        return problems;
+        return new PreparedUninstall(problems, platform.WriteUninstallScript(ScriptDirectory, plan));
     }
+
+    /// <summary>Starts the script from <see cref="PrepareAsync"/>; the caller quits next. Throws when it can't start.</summary>
+    public static void Start(PreparedUninstall prepared) => Platform.Current.StartUpdateScript(prepared.Script);
 }
+
+/// <summary>An uninstall whose system entries are gone and whose script waits to be started.</summary>
+/// <param name="Problems">What couldn't be removed, one line each.</param>
+/// <param name="Script">The script that deletes the rest once the app has quit.</param>
+public sealed record PreparedUninstall(IReadOnlyList<string> Problems, string Script);

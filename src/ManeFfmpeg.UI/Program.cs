@@ -58,9 +58,17 @@ internal static partial class Program
     {
         AppLog.Write("Start: --uninstall");
         var ownConsole = OperatingSystem.IsWindows() && AllocConsole();
-        var code = UninstallCommand.RunAsync(Console.In, Console.Out, UninstallCommand.ForThisProcess([Environment.ProcessId]))
+        // The console stays open until Enter, and only then does the script start: it waits for this process just so long.
+        Action? waitForEnter = ownConsole
+            ? () =>
+            {
+                Console.Write("Press Enter to close.");
+                Console.ReadLine();
+            }
+            : null;
+        var code = UninstallCommand.RunAsync(Console.In, Console.Out, UninstallCommand.ForThisProcess([Environment.ProcessId]), waitForEnter)
             .GetAwaiter().GetResult();
-        if (ownConsole)
+        if (ownConsole && code != 0)
         {
             Console.Write("Press Enter to close.");
             Console.ReadLine();

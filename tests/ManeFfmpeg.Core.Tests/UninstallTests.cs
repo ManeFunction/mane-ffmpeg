@@ -195,23 +195,24 @@ public class UninstallPlanTests
 /// <summary>--uninstall's questions in the terminal.</summary>
 public class UninstallCommandTests
 {
-    private static (UninstallActions Actions, List<bool> Started) Actions(int otherCopies = 0)
+    private static (UninstallActions Actions, List<string> Started) Actions(int otherCopies = 0)
     {
-        var started = new List<bool>();
+        var started = new List<string>();
         return (new UninstallActions(
             () => Enumerable.Range(1000, otherCopies).ToList(),
             keep => keep ? "Removes: caches" : "Removes: presets, caches",
             keep =>
             {
-                started.Add(keep);
-                return Task.FromResult<IReadOnlyList<string>>([]);
-            }), started);
+                started.Add($"prepared {keep}");
+                return Task.FromResult(new PreparedUninstall([], "script"));
+            },
+            prepared => started.Add($"started {prepared.Script}")), started);
     }
 
-    private static async Task<(int Code, string Output)> RunAsync(string input, UninstallActions actions)
+    private static async Task<(int Code, string Output)> RunAsync(string input, UninstallActions actions, Action? beforeStart = null)
     {
         var output = new StringWriter();
-        var code = await UninstallCommand.RunAsync(new StringReader(input), output, actions);
+        var code = await UninstallCommand.RunAsync(new StringReader(input), output, actions, beforeStart);
         return (code, output.ToString());
     }
 
@@ -224,7 +225,7 @@ public class UninstallCommandTests
         var (actions, started) = Actions();
         var (code, output) = await RunAsync(input, actions);
         Assert.Equal(0, code);
-        Assert.Equal([keep], started);
+        Assert.Equal([$"prepared {keep}", "started script"], started);
         Assert.Contains("Keep your presets and settings? [y/n]", output);
         Assert.Contains("Uninstall Mane FFmpeg? [y/n]", output);
         Assert.Contains(keep ? "Removes: caches" : "Removes: presets, caches", output);
@@ -241,6 +242,15 @@ public class UninstallCommandTests
         Assert.Equal(1, code);
         Assert.Empty(started);
         Assert.Contains("Nothing was removed.", output);
+    }
+
+    [Fact]
+    public async Task Starts_the_script_only_once_nothing_waits_on_the_user()
+    {
+        var (actions, started) = Actions();
+        var (code, _) = await RunAsync("y\ny\n", actions, beforeStart: () => started.Add("pressed Enter"));
+        Assert.Equal(0, code);
+        Assert.Equal(["prepared True", "pressed Enter", "started script"], started);
     }
 
     [Fact]
