@@ -1,10 +1,5 @@
-using System.Diagnostics;
-using System.Globalization;
 using System.Text;
-using ManeFfmpeg.Core.Media;
 using ManeFfmpeg.Core.Model;
-using ManeFfmpeg.Core.Mpv;
-using ManeFfmpeg.Core.Platforms;
 
 namespace ManeFfmpeg.Core.Ffmpeg;
 
@@ -236,36 +231,24 @@ public static partial class ExportPlanner
     private static ExportPlan Encode(Context ctx)
     {
         var notes = new List<string>();
-        var inputs = new List<string>();
+        var inputs = new GraphInputs();
         var graph = new StringBuilder();
-        var reference = ctx.Items[0].Video;
         var norm = VideoNormalization(ctx);
-        var audioFormat = ctx.AudioFormat;
         var n = ctx.Items.Count;
 
         for (var i = 0; i < n; i++)
         {
             var item = ctx.Items[i];
-            var cut = Input(inputs, item, item.Clip.In, item.Clip.Duration);
-            graph.Append($"[{i}:{item.Video.Index}]trim={TrimStart(cut)}duration={TimeFormat.Seconds(item.Clip.Duration)},setpts=PTS-STARTPTS{norm}[v{i}];");
+            var (input, cut) = inputs.Read(item.Source.Path, item.Media, item.Clip.In, item.Clip.Duration);
+            graph.Append($"[{input}:{item.Video.Index}]trim={TrimStart(cut)}duration={TimeFormat.Seconds(item.Clip.Duration)},setpts=PTS-STARTPTS{norm}[v{i}];");
         }
 
-        var audioInput = n;
         if (ctx.AnyAudio)
-        {
-            for (var i = 0; i < n; i++)
-            {
-                var item = ctx.Items[i];
-                var chain = AudioChain(item, item.Clip.In, item.Clip.Duration, audioFormat!.Value, ref audioInput, inputs);
-                graph.Append(chain).Append($"[a{i}];");
-            }
-            AppendTrack(graph, ctx, [(TimeSpan.Zero, ctx.Job.State.Timeline.Duration)], audioFormat!.Value, ref audioInput, inputs);
-        }
-
+            AppendAudio(graph, ctx, inputs);
         AppendConcat(graph, n, video: true, audio: ctx.AnyAudio, ctx.VideoFilter, ctx.Args.AudioFilter, track: ctx.HasTrack);
 
         var a = new List<string>(Prefix);
-        a.AddRange(inputs);
+        a.AddRange(inputs.Arguments);
         a.AddRange(["-filter_complex", graph.ToString(), "-map", "[vout]"]);
         if (ctx.AnyAudio)
             a.AddRange(["-map", "[aout]"]);
@@ -277,176 +260,6 @@ public static partial class ExportPlanner
             notes.Add($"Clips differ in size, frame rate or pixel format: all are converted to {ctx.Frame.Width}×{ctx.Frame.Height} like the first clip.");
         var duration = ctx.Items.Aggregate(TimeSpan.Zero, (s, it) => s + it.Clip.Duration);
         return new ExportPlan(ExportMode.Encode, [new ExportStep("Exporting", a, duration, true) { EncodesVideo = true }], [], duration, notes);
-    }
-
-    // ---- Stream copy ------------------------------------------------------------------------------------
-
-    private static ExportPlan StreamCopy(Context ctx)
-    {
-        var notes = new List<string>();
-        var first = ctx.Items[0];
-        foreach (var item in ctx.Items.Skip(1))
-        {
-            if (CopyMismatch(item.Video, first.Video) is { } mismatch)
-                throw new ExportPlanException(
-                    $"Stream copy can only join videos with the same format, but \"{item.Source.DisplayName}\" " +
-                    $"differs from \"{first.Source.DisplayName}\" ({mismatch}). Use an encoding preset.");
-        }
-
-        // Effective in points: the keyframe at or before each in point.
-        var starts = new List<TimeSpan>();
-        var maxShift = TimeSpan.Zero;
-        var shifted = 0;
-        foreach (var item in ctx.Items)
-        {
-            if (!ctx.Job.Keyframes.TryGetValue(item.Source.Id, out var keyframes) || keyframes.Times.Count == 0)
-                throw new ExportPlanException($"Keyframes of \"{item.Source.DisplayName}\" aren't known yet.");
-            var start = KeyframeAtOrBefore(keyframes.Times, item.Clip.In);
-            if (item.Clip.In - start > Tolerance)
-            {
-                shifted++;
-                maxShift = TimeSpan.FromTicks(Math.Max(maxShift.Ticks, (item.Clip.In - start).Ticks));
-            }
-            starts.Add(start);
-        }
-        if (shifted > 0)
-            notes.Add(string.Create(CultureInfo.InvariantCulture,
-                $"Stream copy cuts at keyframes: {shifted} clip(s) start earlier, by up to {maxShift.TotalSeconds:0.###} s. Turn on keyframe snapping to see exact cuts."));
-
-        var allHaveAudio = ctx.Items.All(i => i.Audio is not null);
-        var sameAudio = allHaveAudio && ctx.Items.All(i =>
-            i.Audio!.Codec == first.Audio!.Codec && i.Audio.SampleRate == first.Audio.SampleRate
-            && i.Audio.Channels == first.Audio.Channels && i.Audio.Index == first.Audio.Index);
-        var copyAudio = ctx.AnyAudio && ctx.Args.AudioCopy && sameAudio && ctx.CopyBlocker is null;
-
-        // Where the container seeks unreliably (MPEG-TS…), the concat demuxer's inpoint lands early, so each
-        // clip is first cut into an exact temporary segment and the segments are joined.
-        var segmented = ctx.Items.Any(i => i.Media.HasUnreliableSeeking);
-        // How long a segment runs before its keyframe: with copied audio, it starts at the keyframe's decode
-        // time, the reorder delay earlier, but no earlier than the file. A clip from the file's first keyframe
-        // therefore has a shorter lead; the durations in the list make up for it, so clips join without a gap.
-        var leads = ctx.Items.Select((item, i) =>
-        {
-            var delay = ctx.Job.Keyframes[item.Source.Id].ReorderDelay;
-            return segmented && copyAudio ? (starts[i] < delay ? starts[i] : delay) : TimeSpan.Zero;
-        }).ToList();
-        var steps = new List<ExportStep>();
-        var list = new StringBuilder("ffconcat version 1.0\n");
-        for (var i = 0; i < ctx.Items.Count; i++)
-        {
-            var item = ctx.Items[i];
-            var length = item.Clip.Out - starts[i];
-            var delay = ctx.Job.Keyframes[item.Source.Id].ReorderDelay;
-            var toEnd = item.Clip.Out >= item.Media.Duration - Tolerance;
-            if (segmented)
-            {
-                var segment = Path.Combine(ctx.Job.WorkDirectory, $"segment{i:D3}.mkv");
-                var seek = starts[i] > PreRoll ? starts[i] - PreRoll : TimeSpan.Zero;
-                var cut = new List<string>(Prefix);
-                cut.AddRange([.. GeneratedTimes(item.Media), "-ss", TimeFormat.Seconds(seek), "-i", item.Source.Path, "-map", $"0:{item.Video.Index}"]);
-                // Output-side seek and length compare decode timestamps; the keyframe decodes "delay" early.
-                var cutStart = starts[i] - delay - seek;
-                var cutLength = length;
-                if (copyAudio)
-                    cut.AddRange(["-map", $"0:{item.Audio!.Index}"]);
-                else
-                {
-                    // With video alone, ffmpeg counts output time from the video's first timestamp rather than
-                    // the container start, and a seek even slightly past the keyframe drops its whole GOP.
-                    // Seek by that difference and half a frame earlier; the frame before is no keyframe and
-                    // isn't copied.
-                    var margin = TimeFormat.FrameDuration(item.Video.FrameRate) / 2;
-                    cutStart -= item.Video.StartOffset + margin;
-                    cutLength += margin;
-                }
-                cut.AddRange(["-c", "copy", "-ss", TimeFormat.Seconds(cutStart)]);
-                if (!toEnd)
-                    cut.AddRange(["-t", TimeFormat.Seconds(cutLength)]);
-                cut.AddRange(["-f", "matroska", segment]);
-                steps.Add(new ExportStep($"Cutting clip {i + 1} of {ctx.Items.Count}", cut, length, false));
-                list.Append("file ").Append(ConcatQuote(segment)).Append('\n');
-            }
-            else
-            {
-                list.Append("file ").Append(ConcatQuote(item.Source.Path)).Append('\n')
-                    .Append("inpoint ").Append(TimeFormat.Seconds(starts[i] + item.Media.StartTime)).Append('\n');
-                // The concat demuxer stops at a *decode* timestamp; with B-frames the next GOP's keyframe is
-                // decoded before the cut, so stop earlier by the reorder delay. A clip ending at the file end
-                // simply runs to the end.
-                if (!toEnd)
-                    list.Append("outpoint ").Append(TimeFormat.Seconds(item.Clip.Out - delay + item.Media.StartTime)).Append('\n');
-            }
-            // Explicit length, so the next segment starts at the real cut and not at the earlier outpoint.
-            var nextLead = i + 1 < ctx.Items.Count ? leads[i + 1] : leads[i];
-            list.Append("duration ").Append(TimeFormat.Seconds(length + leads[i] - nextLead)).Append('\n');
-        }
-        var listPath = Path.Combine(ctx.Job.WorkDirectory, "segments.ffconcat");
-        var videoMap = segmented ? "0:0" : $"0:{first.Video.Index}";
-        var audioMap = segmented ? "0:1" : $"0:{first.Audio?.Index}";
-
-        // Audio that isn't copied goes through a filter graph, shifted like the concat input (see ConcatShift).
-        var filteredAudio = !copyAudio && ctx.AnyAudio;
-        var inputs = new List<string>();
-        var graph = new StringBuilder();
-        var outputTokens = ctx.Args.OutputTokens;
-        if (filteredAudio)
-        {
-            var audioFormat = ctx.AudioFormat!.Value;
-            var audioInput = 1;
-            for (var i = 0; i < ctx.Items.Count; i++)
-            {
-                var item = ctx.Items[i];
-                graph.Append(AudioChain(item, starts[i], item.Clip.Out - starts[i], audioFormat, ref audioInput, inputs)).Append($"[a{i}];");
-            }
-            // Each clip starts at its keyframe, a little before its in point, so A2 under it starts that much earlier too.
-            var bounds = ctx.Job.State.Timeline.Bounds;
-            AppendTrack(graph, ctx, [.. ctx.Items.Select((item, i) => (bounds[i] - (item.Clip.In - starts[i]), bounds[i + 1]))],
-                audioFormat, ref audioInput, inputs);
-            AppendConcat(graph, ctx.Items.Count, video: false, audio: true, null, ctx.Args.AudioFilter, audioOut: "ashift", track: ctx.HasTrack);
-            outputTokens = AudioTokens(ctx, true, notes,
-                AudioReencodeReason(ctx, otherwise: allHaveAudio ? "the clips' audio formats differ" : "some clips have no audio"));
-        }
-
-        IReadOnlyList<string> JoinArguments(string shift)
-        {
-            var a = new List<string>(Prefix) { "-f", "concat", "-safe", "0", "-i", listPath };
-            if (filteredAudio)
-            {
-                a.AddRange(inputs);
-                a.AddRange(["-filter_complex", $"{graph};[ashift]asetpts=PTS+{shift}/TB[aout]", "-map", videoMap, "-map", "[aout]"]);
-            }
-            else
-            {
-                a.AddRange(["-map", videoMap]);
-                if (copyAudio)
-                    a.AddRange(["-map", audioMap]);
-            }
-            a.AddRange(outputTokens);
-            a.AddRange(ContainerFlags(ctx, IsHevc(ctx.Args, first)));
-            a.Add(ctx.Out);
-            return a;
-        }
-
-        var duration = TimeSpan.Zero;
-        for (var i = 0; i < ctx.Items.Count; i++)
-            duration += ctx.Items[i].Clip.Out - starts[i];
-        steps.Add(new ExportStep(segmented ? "Joining" : "Copying", JoinArguments(ConcatShift.Placeholder), duration, true)
-        {
-            Shift = filteredAudio ? new ConcatShift(listPath, JoinArguments) : null,
-        });
-        return new ExportPlan(ExportMode.StreamCopy, steps, [new PlannedFile(listPath, list.ToString())], duration, notes);
-    }
-
-    public static TimeSpan KeyframeAtOrBefore(IReadOnlyList<TimeSpan> keyframes, TimeSpan time)
-    {
-        var best = keyframes[0];
-        foreach (var k in keyframes)
-        {
-            if (k > time + Tolerance)
-                break;
-            best = k;
-        }
-        return best > time ? time : best;
     }
 
     // ---- Single clip, lossless audio -------------------------------------------------------------------
@@ -479,8 +292,10 @@ public static partial class ExportPlanner
             "-ss", TimeFormat.Seconds(readFrom - preSeek), "-t", TimeFormat.Seconds(readLength), "-f", format, tmp,
         };
 
+        var inputs = new GraphInputs();
+        var (_, cut) = inputs.Read(item.Source.Path, item.Media, clip.In, clip.Duration);
         var mux = new List<string>(Prefix);
-        var cut = Input(mux, item, clip.In, clip.Duration);
+        mux.AddRange(inputs.Arguments);
         // The copied cut starts at the first whole packet at or after readFrom, and its timestamps say how far after
         // (up to a packet: 21 ms of AAC, 85 ms of ALAC). ffmpeg moves an input's start to zero, which would play the
         // audio that much early; "-seek_timestamp 1 -ss 0" keeps its timestamps as they are.
@@ -507,175 +322,8 @@ public static partial class ExportPlanner
 
     // ---- Shared pieces ---------------------------------------------------------------------------------
 
-    /// <summary>
-    /// Audio for one clip: the slipped range of the heard file, padded with silence where it runs past the file
-    /// (or looped, for replaced audio that loops), and trimmed to exactly <paramref name="length"/> so clips never
-    /// drift. Adds an input when audio is read.
-    /// </summary>
-    private static string AudioChain(Item item, TimeSpan videoStart, TimeSpan length, (int Rate, string Layout) format,
-        ref int nextInput, List<string> inputs)
-    {
-        var chain = HeardChain(item, videoStart, length, format, ref nextInput, inputs);
-        return item.Heard is null || Gain.IsUnity(item.Clip.Volume) ? chain : chain + VolumeFilter(item.Clip.Volume);
-    }
-
-    private static string HeardChain(Item item, TimeSpan videoStart, TimeSpan length, (int Rate, string Layout) format,
-        ref int nextInput, List<string> inputs)
-    {
-        var fmt = $"aformat=sample_rates={format.Rate}:channel_layouts={format.Layout}";
-        var len = TimeFormat.Seconds(length);
-        if (item.Heard is not { } heard)
-            return $"anullsrc=r={format.Rate}:cl={format.Layout},atrim=duration={len},asetpts=N/SR/TB";
-
-        var layout = heard.Layout(item.Clip, videoStart, length);
-        if (layout is AudioLayout.Looped { Loop: { Wraps: true } loop })
-        {
-            var pieces = loop.Pieces().ToList();
-            return pieces.Count <= MaxLoopPieces || Samples(loop.Period, format.Rate) > int.MaxValue
-                ? LoopByPieces(heard, pieces, fmt, format.Rate, ref nextInput, inputs)
-                : LoopByRepeating(heard, loop, length, fmt, format.Rate, ref nextInput, inputs);
-        }
-
-        // Looped audio that doesn't wrap is one plain read inside some repetition of the file.
-        var placement = layout switch
-        {
-            AudioLayout.Looped repeated => repeated.Loop.AsPlacement(),
-            AudioLayout.Placed placed => placed.Placement,
-            _ => throw new UnreachableException(),
-        };
-        if (placement.IsSilent)
-            return $"anullsrc=r={format.Rate}:cl={format.Layout},atrim=duration={len},asetpts=N/SR/TB";
-
-        var chain = new StringBuilder(ReadAudio(heard, placement.ReadFrom, placement.ReadLength, fmt, ref nextInput, inputs));
-        if (placement.Lead > TimeSpan.Zero)
-        {
-            var samples = Samples(placement.Lead, format.Rate);
-            chain.Append(CultureInfo.InvariantCulture, $",adelay=delays={samples}S:all=1");
-        }
-        chain.Append($",apad=whole_dur={len},atrim=duration={len},asetpts=N/SR/TB");
-        return chain.ToString();
-    }
-
-    /// <summary>
-    /// Looped audio that repeats at most this many times is read piece by piece; shorter files that repeat more often
-    /// are repeated in the graph, which holds one whole file of decoded audio in memory.
-    /// </summary>
-    private const int MaxLoopPieces = 16;
-
-    /// <summary>
-    /// Each piece of the loop read on its own and cut to the samples between its start and end in the stretch, then
-    /// joined: sample-exact seams that never drift, and memory that doesn't grow with the file's length.
-    /// </summary>
-    private static string LoopByPieces(HeardAudio heard, List<(TimeSpan ReadFrom, TimeSpan Length)> pieces, string fmt, int rate,
-        ref int nextInput, List<string> inputs)
-    {
-        var graph = new StringBuilder();
-        var labels = new StringBuilder();
-        var at = TimeSpan.Zero;
-        foreach (var (readFrom, length) in pieces)
-        {
-            var samples = Samples(at + length, rate) - Samples(at, rate);
-            at += length;
-            var label = $"[lp{nextInput}]";
-            graph.Append(ReadAudio(heard, readFrom, length, fmt, ref nextInput, inputs))
-                .Append(CultureInfo.InvariantCulture, $",apad=whole_len={samples},atrim=end_sample={samples}{label};");
-            labels.Append(label);
-        }
-        return graph.Append(labels).Append($"concat=n={pieces.Count}:v=0:a=1,asetpts=N/SR/TB").ToString();
-    }
-
-    /// <summary>One whole period of the file, padded or cut to exactly that many samples, repeated sample-exactly.</summary>
-    private static string LoopByRepeating(HeardAudio heard, AudioLoop loop, TimeSpan length, string fmt, int rate,
-        ref int nextInput, List<string> inputs)
-    {
-        var period = Samples(loop.Period, rate);
-        var phase = Samples(loop.Phase, rate);
-        var looped = new StringBuilder(ReadAudio(heard, TimeSpan.Zero, loop.Period, fmt, ref nextInput, inputs));
-        looped.Append(CultureInfo.InvariantCulture,
-            $",apad=whole_dur={TimeFormat.Seconds(loop.Period)},atrim=end_sample={period},aloop=loop=-1:size={period}");
-        looped.Append(CultureInfo.InvariantCulture,
-            $",atrim=start_sample={phase}:end_sample={phase + Samples(length, rate)},asetpts=N/SR/TB");
-        return looped.ToString();
-    }
-
-    private static long Samples(TimeSpan time, int rate) => (long)Math.Round(time.TotalSeconds * rate);
-
-    /// <summary>
-    /// Adds an input reading [start, start+length) of the clip's file. Where seeking is unreliable it seeks
-    /// <see cref="PreRoll"/> early and returns where in the read stretch the wanted part starts, to be trimmed exactly in
-    /// the graph; null when the input reads just that part.
-    /// </summary>
-    private static TimeSpan? Input(List<string> inputs, Item item, TimeSpan start, TimeSpan length) =>
-        Input(inputs, item.Source.Path, item.Media, start, length);
-
-    /// <summary>
-    /// Like the clip's file, for any file. Audio-only files are read from their start and trimmed in the graph:
-    /// seeking in MP3 or ADTS lands on estimated timestamps, and decoding audio up to the cut is cheap.
-    /// </summary>
-    private static TimeSpan? Input(List<string> inputs, string path, MediaInfo media, TimeSpan start, TimeSpan length)
-    {
-        if (media.Video is null)
-        {
-            inputs.AddRange(["-t", TimeFormat.Seconds(start + length), "-i", path]);
-            return start > TimeSpan.Zero ? start : null;
-        }
-        if (!media.HasUnreliableSeeking)
-        {
-            inputs.AddRange(["-ss", TimeFormat.Seconds(start), "-t", TimeFormat.Seconds(length), "-i", path]);
-            return null;
-        }
-        var seek = start > PreRoll ? start - PreRoll : TimeSpan.Zero;
-        inputs.AddRange(["-ss", TimeFormat.Seconds(seek), "-t", TimeFormat.Seconds(start - seek + length), "-i", path]);
-        return start - seek;
-    }
-
     /// <summary>Input options for copying a video whose file doesn't say when its frames are shown.</summary>
     private static string[] GeneratedTimes(MediaInfo media) => media.LacksPresentationTimes ? ["-fflags", "+genpts"] : [];
-
-    /// <summary>"start=…:" for a trim filter, or "" without a cut.</summary>
-    private static string TrimStart(TimeSpan? cut) => cut is { } start ? $"start={TimeFormat.Seconds(start)}:" : "";
-
-    /// <summary>
-    /// Adds an input reading [start, start+length) of a heard file and returns the start of its chain, up to and with
-    /// <paramref name="fmt"/>. The samples are laid out by their timestamps: sound that starts after the video, or goes on
-    /// after a gap, stays where it is instead of moving up.
-    /// </summary>
-    private static string ReadAudio(HeardAudio heard, TimeSpan start, TimeSpan length, string fmt, ref int nextInput, List<string> inputs)
-    {
-        var trim = Input(inputs, heard.File.Path, heard.Info, start, length) is { } cut
-            ? $"atrim={TrimStart(cut)}duration={TimeFormat.Seconds(length)},asetpts=PTS-{TimeFormat.Seconds(cut)}/TB,"
-            : "";
-        return $"[{nextInput++}:{heard.Stream.Index}]{trim}aresample=async=1:first_pts=0,{fmt}";
-    }
-
-    /// <summary>
-    /// Joins the clips' [vN] and [aN], mixes [atrack] (the A2 track) into the joined audio when <paramref name="track"/> is
-    /// set, then runs <paramref name="videoFilter"/> and <paramref name="audioFilter"/> on the result.
-    /// </summary>
-    private static void AppendConcat(StringBuilder graph, int n, bool video, bool audio, string? videoFilter, string? audioFilter,
-        string audioOut = "aout", bool track = false)
-    {
-        for (var i = 0; i < n; i++)
-        {
-            if (video)
-                graph.Append($"[v{i}]");
-            if (audio)
-                graph.Append($"[a{i}]");
-        }
-        var vLabel = videoFilter is null ? "vout" : "vcat";
-        var aLabel = audioFilter is null ? audioOut : "acat";
-        graph.Append($"concat=n={n}:v={(video ? 1 : 0)}:a={(audio ? 1 : 0)}");
-        if (video)
-            graph.Append($"[{vLabel}]");
-        if (audio)
-            graph.Append(track ? "[amain]" : $"[{aLabel}]");
-        if (audio && track)
-            graph.Append(';').Append(TimelineMix.Mix("amain", "atrack", aLabel));
-        if (video && videoFilter is not null)
-            graph.Append($";[vcat]{videoFilter}[vout]");
-        if (audio && audioFilter is not null)
-            graph.Append($";[acat]{audioFilter}[{audioOut}]");
-    }
 
     /// <summary>Why audio can't be copied: <see cref="Context.CopyBlocker"/>, else <paramref name="otherwise"/>.</summary>
     private static string AudioReencodeReason(Context ctx, string otherwise) => ctx.CopyBlocker ?? otherwise;
@@ -687,27 +335,6 @@ public static partial class ExportPlanner
             return ctx.Args.OutputTokens;
         notes.Add($"Audio is re-encoded with \"{ctx.Job.Preset.AudioFallbackArguments}\" because {reason} (stream copy isn't possible).");
         return ctx.Args.WithAudioCodecReplaced(ctx.Fallback);
-    }
-
-    /// <summary>What keeps <paramref name="video"/> from joining <paramref name="first"/> without re-encoding, or null.</summary>
-    private static string? CopyMismatch(VideoStreamInfo video, VideoStreamInfo first)
-    {
-        static string Format(VideoStreamInfo v) => $"{v.Codec} {v.Width}×{v.Height}";
-        // Rotation as a turn: -90 and 270 are the same one.
-        static int Turn(VideoStreamInfo v) => (v.Rotation % 360 + 360) % 360;
-        if (Format(video) != Format(first))
-            return $"{Format(video)} instead of {Format(first)}";
-        if (video.PixelFormat != first.PixelFormat)
-            return $"{video.PixelFormat} colors instead of {first.PixelFormat}";
-        if (Turn(video) != Turn(first))
-            return $"rotated by {Turn(video)}° instead of {Turn(first)}°";
-        if (!video.SampleAspectRatio.Equivalent(first.SampleAspectRatio))
-            return "another pixel shape";
-        if (video.Index != first.Index)
-            return "another order of streams";
-        if (video.DecoderSetup is { } setup && first.DecoderSetup is { } firstSetup && setup != firstSetup)
-            return "encoded with other HEVC settings";
-        return null;
     }
 
     /// <summary>Filters that make every clip match the first one, or "" when they already match.</summary>
@@ -761,6 +388,4 @@ public static partial class ExportPlanner
         args.VideoCodec is { } codec
             ? codec == "copy" ? first.Video.Codec == "hevc" : codec.Contains("265") || codec.Contains("hevc")
             : false;
-
-    private static string ConcatQuote(string path) => "'" + path.Replace("'", "'\\''") + "'";
 }

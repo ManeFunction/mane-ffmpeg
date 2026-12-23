@@ -1,8 +1,5 @@
-using System.Globalization;
 using System.Text;
-using ManeFfmpeg.Core.Media;
 using ManeFfmpeg.Core.Model;
-using ManeFfmpeg.Core.Mpv;
 
 namespace ManeFfmpeg.Core.Ffmpeg;
 
@@ -128,12 +125,12 @@ public static partial class ExportPlanner
     private static ExportPlan AudioEncode(Context ctx, string? reason = null)
     {
         var notes = new List<string>();
-        var inputs = new List<string>();
+        var inputs = new GraphInputs();
         var graph = AudioGraph(ctx, inputs, ctx.Args.AudioFilter);
         var n = ctx.Items.Count;
 
         var a = new List<string>(Prefix);
-        a.AddRange(inputs);
+        a.AddRange(inputs.Arguments);
         a.AddRange(["-filter_complex", graph, "-map", "[aout]"]);
         a.AddRange(AudioTokens(ctx, true, notes,
             AudioReencodeReason(ctx, otherwise: reason ?? (n > 1 ? "the timeline has several clips" : "the audio doesn't cover the whole clip"))));
@@ -146,19 +143,11 @@ public static partial class ExportPlanner
     /// The timeline's audio as [aout]: every clip's audio (silence where a clip has none) at its volume, joined, with A2
     /// mixed in, then <paramref name="audioFilter"/>. Adds the inputs it reads to <paramref name="inputs"/>.
     /// </summary>
-    private static string AudioGraph(Context ctx, List<string> inputs, string? audioFilter)
+    private static string AudioGraph(Context ctx, GraphInputs inputs, string? audioFilter)
     {
         var graph = new StringBuilder();
-        var format = ctx.AudioFormat!.Value;
-        var n = ctx.Items.Count;
-        var input = 0;
-        for (var i = 0; i < n; i++)
-        {
-            var item = ctx.Items[i];
-            graph.Append(AudioChain(item, item.Clip.In, item.Clip.Duration, format, ref input, inputs)).Append($"[a{i}];");
-        }
-        AppendTrack(graph, ctx, [(TimeSpan.Zero, ctx.Job.State.Timeline.Duration)], format, ref input, inputs);
-        AppendConcat(graph, n, video: false, audio: true, null, audioFilter, track: ctx.HasTrack);
+        AppendAudio(graph, ctx, inputs);
+        AppendConcat(graph, ctx.Items.Count, video: false, audio: true, null, audioFilter, track: ctx.HasTrack);
         return graph.ToString();
     }
 }

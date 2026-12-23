@@ -1,8 +1,6 @@
 using System.Globalization;
 using System.Text;
-using ManeFfmpeg.Core.Media;
 using ManeFfmpeg.Core.Model;
-using ManeFfmpeg.Core.Mpv;
 
 namespace ManeFfmpeg.Core.Ffmpeg;
 
@@ -18,7 +16,7 @@ public static partial class ExportPlanner
     /// piece is cut to the samples between its start and end in the joined track, so it never drifts against the clips.
     /// </summary>
     private static void AppendTrack(StringBuilder graph, Context ctx, IReadOnlyList<(TimeSpan From, TimeSpan To)> ranges,
-        (int Rate, string Layout) format, ref int nextInput, List<string> inputs)
+        (int Rate, string Layout) format, GraphInputs inputs)
     {
         if (!ctx.HasTrack)
             return;
@@ -42,7 +40,7 @@ public static partial class ExportPlanner
             else
             {
                 var file = heard[clip.Id];
-                graph.Append(ReadAudio(file, span.ReadFrom, span.Length, fmt, ref nextInput, inputs));
+                graph.Append(ReadAudio(file, span.ReadFrom, span.Length, fmt, inputs));
                 if (!Gain.IsUnity(clip.Volume))
                     graph.Append(VolumeFilter(clip.Volume));
                 graph.Append(CultureInfo.InvariantCulture, $",apad=whole_len={samples},atrim=end_sample={samples}[t{count}];");

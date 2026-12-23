@@ -1,4 +1,3 @@
-using ManeFfmpeg.Core.Media;
 using ManeFfmpeg.Core.Model;
 
 namespace ManeFfmpeg.Core.Ffmpeg;
@@ -29,23 +28,15 @@ public static partial class ExportPlanner
         var ctx = Prepare(new ExportJob { State = state, Media = media, Preset = ScanPreset, OutputPath = "", WorkDirectory = "" });
         if (!ctx.AnyAudio)
             return null;
-        var inputs = new List<string>();
+        // Only audio is decoded: telling every input to skip its other streams spares the demuxer most of a video file.
+        var inputs = new GraphInputs(options: ["-vn", "-sn", "-dn"]);
         var graph = AudioGraph(ctx, inputs, audioFilter: null);
         var (rate, _) = ctx.AudioFormat!.Value;
         var channels = ctx.Items.Select(i => i.Audio).Concat(ctx.Track.Select(t => t.Heard.Stream))
             .OfType<AudioStreamInfo>().Max(a => a.Channels);
 
         var a = new List<string>(FfmpegTools.Quiet) { "-nostats" };
-        // Only audio is decoded: telling every input to skip its other streams spares the demuxer most of a video file.
-        for (var i = 0; i < inputs.Count; i++)
-        {
-            if (inputs[i] == "-i")
-            {
-                a.AddRange(["-vn", "-sn", "-dn", "-i", inputs[++i]]);
-                continue;
-            }
-            a.Add(inputs[i]);
-        }
+        a.AddRange(inputs.Arguments);
         a.AddRange(["-filter_complex", graph, "-map", "[aout]", "-ac", channels.ToString(System.Globalization.CultureInfo.InvariantCulture),
             "-c:a", "pcm_f32le", "-f", "f32le", "pipe:1"]);
         return new AudioScanPlan(a, rate, Math.Max(1, channels), state.Timeline.Duration);
