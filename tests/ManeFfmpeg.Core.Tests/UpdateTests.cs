@@ -285,3 +285,40 @@ public class PlatformPackageTests
     }
 }
 #pragma warning restore CA1416
+
+public class UpdateWorkDirectoryTests
+{
+    [Fact]
+    public void Cleaning_up_leaves_other_copies_updates()
+    {
+        var updates = Path.GetDirectoryName(UpdateInstaller.WorkDirectory)!;
+        // No process has these ids.
+        string Folder(string name, int daysOld)
+        {
+            var path = Directory.CreateDirectory(Path.Combine(updates, name)).FullName;
+            File.WriteAllText(Path.Combine(path, "file"), "");
+            Directory.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddDays(-daysOld));
+            return path;
+        }
+        var own = Folder(Path.GetFileName(UpdateInstaller.WorkDirectory), 0);
+        var justQuit = Folder("2000000001", 0);
+        var old = Folder("2000000002", 3);
+        // Where older versions of the app unpacked.
+        var legacy = Folder("new", 3);
+
+        UpdateInstaller.CleanUp();
+
+        Assert.False(Directory.Exists(own));
+        Assert.True(Directory.Exists(justQuit));
+        Assert.False(Directory.Exists(old));
+        Assert.False(Directory.Exists(legacy));
+        Directory.Delete(justQuit, recursive: true);
+    }
+
+    [Fact]
+    public void An_update_that_is_gone_is_not_installed()
+    {
+        var update = new PreparedUpdate(new Version(9, 9, 9), Path.Combine(UpdateInstaller.WorkDirectory, "gone"));
+        Assert.Throws<IOException>(() => UpdateInstaller.Apply(update, "/nowhere/app", [], relaunch: false, []));
+    }
+}

@@ -36,6 +36,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Very slow video encoders (AV1 at its slowest presets in 4K) are no longer stopped after 2 minutes without a new frame.
 - Keys pressed in an open dropdown (the preset list, for example) pick from it. Before, the arrows moved the playhead and
   Delete removed the selected clips.
+- An update set to install on quit is installed even if you check for updates again or open another copy of the app
+  before quitting.
 
 ## [3.2.2] - 2026-12-21
 

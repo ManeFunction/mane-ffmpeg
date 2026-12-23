@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using ManeFfmpeg.Core.Persistence;
@@ -8,7 +9,11 @@ namespace ManeFfmpeg.Core.Updates;
 /// <summary>A downloaded and unpacked release, waiting to replace the installed copy.</summary>
 /// <param name="Staged">The unpacked package (<see cref="IPlatform.UpdateStagedName"/>): the new "Mane FFmpeg.app" (macOS),
 /// the "mane-ffmpeg" folder with app/ and install.sh (Linux), or the "Mane FFmpeg" folder (Windows).</param>
-public sealed record PreparedUpdate(Version Version, string Staged);
+public sealed record PreparedUpdate(Version Version, string Staged)
+{
+    /// <summary>False once something else cleared the cache folder.</summary>
+    public bool IsThere => Directory.Exists(Staged);
+}
 
 /// <summary>
 /// Downloads a release in the form the release workflow packs it for this platform and swaps it in for the running copy.
@@ -17,7 +22,11 @@ public sealed record PreparedUpdate(Version Version, string Staged);
 /// </summary>
 public static class UpdateInstaller
 {
-    public static string WorkDirectory => Path.Combine(AppPaths.CacheDirectory, "update");
+    /// <summary>Holds a folder per running copy of the app, named by its process id.</summary>
+    private static string UpdatesDirectory => Path.Combine(AppPaths.CacheDirectory, "update");
+
+    /// <summary>Where this process downloads and unpacks: another copy of the app may have an update of its own waiting.</summary>
+    public static string WorkDirectory => Path.Combine(UpdatesDirectory, $"{Environment.ProcessId}");
 
     /// <summary>The script's output, next to app.log.</summary>
     public static string LogPath => Path.Combine(Path.GetDirectoryName(AppLog.FilePath)!, "update.log");
@@ -67,17 +76,45 @@ public static class UpdateInstaller
         return IsWritable(parent) ? null : $"{parent} isn't writable, so the update can't be put in place.";
     }
 
-    /// <summary>Removes leftovers of an update that was downloaded but never installed.</summary>
+    /// <summary>
+    /// Removes what this process downloaded, and leftovers of copies of the app that are gone. A copy that quit less
+    /// than a day ago may still be installing its update from there.
+    /// </summary>
     public static void CleanUp()
     {
         try
         {
-            if (Directory.Exists(WorkDirectory))
-                Directory.Delete(WorkDirectory, recursive: true);
+            if (!Directory.Exists(UpdatesDirectory))
+                return;
+            foreach (var entry in new DirectoryInfo(UpdatesDirectory).EnumerateFileSystemInfos())
+            {
+                if (entry.FullName != Path.GetFullPath(WorkDirectory)
+                    && (DateTime.UtcNow - entry.LastWriteTimeUtc < TimeSpan.FromDays(1) || IsRunning(entry.Name)))
+                    continue;
+                if (entry is DirectoryInfo directory)
+                    directory.Delete(recursive: true);
+                else
+                    entry.Delete();
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            AppLog.Write($"Update: couldn't remove {WorkDirectory}: {ex.Message}");
+            AppLog.Write($"Update: couldn't clean up {UpdatesDirectory}: {ex.Message}");
+        }
+    }
+
+    private static bool IsRunning(string processId)
+    {
+        if (!int.TryParse(processId, out var id))
+            return false;
+        try
+        {
+            using var process = Process.GetProcessById(id);
+            return true;
+        }
+        catch (ArgumentException)
+        {
+            return false;
         }
     }
 
@@ -136,8 +173,11 @@ public static class UpdateInstaller
     /// <paramref name="waitFor"/> has exited. With <paramref name="relaunch"/> it then starts the app again, opening
     /// <paramref name="reopen"/> (project files). Returns right away: the caller quits the app next.
     /// </summary>
+    /// <exception cref="IOException">The unpacked update is gone.</exception>
     public static void Apply(PreparedUpdate update, string installed, IReadOnlyList<int> waitFor, bool relaunch, IReadOnlyList<string> reopen)
     {
+        if (!update.IsThere)
+            throw new IOException($"The downloaded update is gone from {update.Staged}.");
         var plan = new UpdatePlan(installed, update.Staged, update.Version, waitFor, relaunch, reopen, LogPath, CleanUp: WorkDirectory);
         var script = Platform.Current.WriteUpdateScript(WorkDirectory, plan);
         AppLog.Write($"Update: installing {update.Version.ToString(3)} after quitting (relaunch: {relaunch}); log in {LogPath}");

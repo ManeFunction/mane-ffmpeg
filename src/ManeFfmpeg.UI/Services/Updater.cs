@@ -71,6 +71,13 @@ public sealed class Updater
         SetBusy(true);
         try
         {
+            if (_pending is { IsThere: true } pending)
+            {
+                if (manual)
+                    await OfferPendingAsync(pending, owner);
+                return;
+            }
+            _pending = null;
             var offer = await LookUpAsync(settings, manual);
             if (offerAfter is not null)
                 await offerAfter;
@@ -136,6 +143,20 @@ public sealed class Updater
             await RestartAsync();
     }
 
+    /// <summary>An update already waits for the app to quit: says so instead of looking for one again.</summary>
+    private async Task OfferPendingAsync(PreparedUpdate pending, Window? owner)
+    {
+        if (owner is not { IsVisible: true })
+            owner = WindowManager.Instance.Windows.LastOrDefault();
+        if (owner is null)
+            return;
+        var choice = await Dialogs.AskAsync(owner, "The update is ready",
+            $"Mane FFmpeg {pending.Version.ToString(3)} is downloaded and will be installed when you quit the app.",
+            "Restart Now", "Install on Quit");
+        if (choice == 0)
+            await RestartAsync();
+    }
+
     /// <summary>
     /// Closes every window the way the user would (<see cref="WindowManager.ConfirmCloseAllAsync"/>), then quits so the
     /// update can replace the app and start it again with the saved projects.
@@ -189,6 +210,9 @@ public sealed class Updater
         catch (Exception ex)
         {
             AppLog.Write($"Update: couldn't start installing: {ex}");
+            // Nothing left to install: the next check downloads it again.
+            if (!_pending.IsThere)
+                _pending = null;
             return false;
         }
     }
