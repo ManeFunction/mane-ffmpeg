@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   example). Before, they were deleted together with the old version. This works for updates from this version on.
 - Stream copy refuses to join clips that play back broken or wrong together: HEVC encoded with other settings, another
   rotation or pixel shape. Before, it only compared the codec, size and colors.
+- Clips with non-square pixels (most DV and DVD video) no longer come out squeezed when they're joined with clips of
+  another size.
 
 ## [3.2.2] - 2026-12-21
 

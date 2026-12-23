@@ -125,7 +125,7 @@ public class CropTests
         // The second clip is scaled and padded to the first's 1280×720 frame, then the frame is cropped.
         var media = new Dictionary<string, MediaInfo> { ["a"] = Media(1280, 720), ["b"] = Media(1920, 1080) };
         var plan = ExportPlanner.Plan(Job(Encode, media, LeftHalf, Clip.Create("a", S(1), S(3)), Clip.Create("b", S(1), S(3))));
-        Assert.Contains("scale=1280:720", Command(plan));
+        Assert.Contains("pad=1280:720", Command(plan));
         Assert.Contains("[vcat]crop=640:720:0:0[vout]", Command(plan));
     }
 
@@ -188,7 +188,7 @@ public class CropTests
         var media = new Dictionary<string, MediaInfo> { ["a"] = Media(1280, 720), ["b"] = Media(1080, 1080) };
         var frame = OutputFrame.Of([.. media.Values.Select(m => m.Video!)]);
         var plan = ExportPlanner.Plan(Job(Encode, media, null, Clip.Create("a", S(1), S(3)), Clip.Create("b", S(1), S(3))));
-        Assert.Contains(frame.FitFilter, Command(plan));
+        Assert.Contains(plan.Steps[^1].Arguments, a => a.Contains(frame.FitFilter));
         Assert.Equal("", OutputFrame.Of([media["a"].Video!]).FitFilter);
     }
 

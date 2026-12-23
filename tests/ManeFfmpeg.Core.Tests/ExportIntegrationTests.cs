@@ -100,6 +100,28 @@ public class ExportIntegrationTests(FfmpegFixture media) : IClassFixture<FfmpegF
         Assert.Equal(640, info.Video!.Width);
     }
 
+    /// <summary>A PAL widescreen clip (720×576, shown as 1024×576) joined to a 16:9 one keeps its shape.</summary>
+    [FfmpegFact]
+    public async Task Joined_clips_with_non_square_pixels_arent_squeezed()
+    {
+        async Task<string> MakeAsync(string name, string size, string sar)
+        {
+            var path = Path.Combine(media.Directory, name);
+            await Cli.Wrap(FfmpegFixture.Tools!.Ffmpeg).WithArguments(["-nostdin", "-loglevel", "error", "-y",
+                "-f", "lavfi", "-i", $"color=white:s={size}:r=30:d=2,setsar={sar}", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", path]).ExecuteAsync();
+            return path;
+        }
+        var hd = await MakeAsync("square.mp4", "1280x720", "1");
+        foreach (var (sar, expected) in new[] { ("64/45", "crop=1280:720:0:0"), ("16/15", "crop=960:720:160:0"), ("1", "crop=900:720:190:0") })
+        {
+            var pal = await MakeAsync($"pal{sar.Replace('/', '-')}.mp4", "720x576", sar);
+            var (_, _, output) = await ExportAsync(FastEncode, "mp4", [("a", hd), ("b", pal)], C("a", 0, 1), C("b", 0, 2));
+            var detected = await Cli.Wrap(FfmpegFixture.Tools!.Ffmpeg).WithArguments(["-nostdin", "-hide_banner", "-ss", "1.5", "-i", output,
+                "-vf", "cropdetect=limit=100:round=2:reset=1", "-f", "null", "-"]).ExecuteBufferedAsync();
+            Assert.Contains(expected, detected.StandardError);
+        }
+    }
+
     /// <summary>
     /// HEVC decoded with another clip's parameter sets is garbage or nothing at all; x265 also writes its settings into
     /// the header, so files that differ only in quality must still count as the same.

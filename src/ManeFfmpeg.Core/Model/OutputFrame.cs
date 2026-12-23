@@ -36,10 +36,12 @@ public sealed record OutputFrame(int Width, int Height, double Aspect, bool Norm
 
     /// <summary>
     /// The filters that fit a clip into a normalized frame, the way <see cref="PictureArea"/> places it: scaled as big
-    /// as it fits, centered and padded, with square pixels. Empty when the frame isn't normalized.
+    /// as it fits, centered and padded, with square pixels. The size comes from the aspect the clip is shown in (dar):
+    /// scale's own force_original_aspect_ratio goes by the stored pixels, which squeezes a clip whose pixels aren't
+    /// square. Empty when the frame isn't normalized.
     /// </summary>
     public string FitFilter => Normalized
-        ? $"scale={Width}:{Height}:force_original_aspect_ratio=decrease,pad={Width}:{Height}:(ow-iw)/2:(oh-ih)/2,setsar=1"
+        ? $"scale=w='min({Width},round({Height}*dar/2)*2)':h='min({Height},round({Width}/dar/2)*2)',pad={Width}:{Height}:(ow-iw)/2:(oh-ih)/2,setsar=1"
         : "";
 
     /// <summary>
