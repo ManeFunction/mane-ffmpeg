@@ -31,11 +31,17 @@ public sealed class ExportRunner(FfmpegTools tools)
 
     /// <summary>
     /// How long ffmpeg may run (pauses left out) without its output moving before it counts as stuck and is stopped: some
-    /// encoders in some ffmpeg builds loop forever (ffmpeg 9.1's AAC at 192 kbps mono). The slowest real encode still
-    /// writes a frame every few seconds. The end of a step doesn't count: finishing a file (moving an mp4's index to the
-    /// front) writes no progress.
+    /// encoders in some ffmpeg builds loop forever (ffmpeg 9.1's AAC at 192 kbps mono). A step that has been slower
+    /// before gets longer (<see cref="StallWatch"/>). The end of a step doesn't count: finishing a file (moving an mp4's
+    /// index to the front) writes no progress.
     /// </summary>
     public TimeSpan StallTimeout { get; init; } = TimeSpan.FromMinutes(2);
+
+    /// <summary>
+    /// The same until a step that encodes video writes its first frame: AV1 encoders at their slowest first collect and
+    /// analyze a few seconds of video (SVT-AV1's preset 0 took over 3 minutes at 4K), which can't be told from being stuck.
+    /// </summary>
+    public TimeSpan FirstFrameTimeout { get; init; } = TimeSpan.FromMinutes(30);
 
     /// <summary>Time spent running, pauses left out.</summary>
     private readonly Stopwatch _clock = new();
@@ -107,7 +113,7 @@ public sealed class ExportRunner(FfmpegTools tools)
                 var stepStart = doneBefore;
                 var stepStarted = Stopwatch.GetTimestamp();
                 var runningBefore = RunningTime();
-                var watch = new StallWatch(step.Duration, runningBefore);
+                var watch = new StallWatch(step.Duration, runningBefore, StallTimeout, step.EncodesVideo ? FirstFrameTimeout : StallTimeout);
                 parser.Updated += p =>
                 {
                     watch.Saw(p.Position, RunningTime());
@@ -144,8 +150,8 @@ public sealed class ExportRunner(FfmpegTools tools)
                 catch (OperationCanceledException) when (!ct.IsCancellationRequested)
                 {
                     await output.DiscardAsync();
-                    var minutes = StallTimeout.TotalMinutes;
-                    var message = $"ffmpeg stopped making progress ({step.Title}) and was stopped after {(minutes >= 1 ? $"{minutes:0.#} min" : $"{StallTimeout.TotalSeconds:0} s")}";
+                    var waited = watch.Patience;
+                    var message = $"ffmpeg stopped making progress ({step.Title}) and was stopped after {(waited.TotalMinutes >= 1 ? $"{waited.TotalMinutes:0.#} min" : $"{waited.TotalSeconds:0} s")}";
                     string text;
                     lock (log)
                         text = string.Join('\n', log);
@@ -204,37 +210,8 @@ public sealed class ExportRunner(FfmpegTools tools)
             var finished = await Task.WhenAny(command.Task, Task.Delay(check, CancellationToken.None));
             if (finished == command.Task)
                 return await command;
-            if (watch.IsStuck(RunningTime(), StallTimeout))
+            if (watch.IsStuck(RunningTime()))
                 stalled.Cancel();
-        }
-    }
-
-    /// <summary>When ffmpeg's output last moved, in running time.</summary>
-    private sealed class StallWatch(TimeSpan duration, TimeSpan started)
-    {
-        private readonly Lock _lock = new();
-        private TimeSpan _position = TimeSpan.MinValue;
-        private TimeSpan _moved = started;
-
-        public void Saw(TimeSpan position, TimeSpan now)
-        {
-            // ffmpeg 8 reports a made-up position, racing far past the end, while it writes nothing: that isn't progress.
-            if (duration > TimeSpan.Zero && position > duration * 1.5 + TimeSpan.FromSeconds(5))
-                return;
-            lock (_lock)
-            {
-                if (position > _position)
-                {
-                    _position = position;
-                    _moved = now;
-                }
-            }
-        }
-
-        public bool IsStuck(TimeSpan now, TimeSpan timeout)
-        {
-            lock (_lock)
-                return now - _moved > timeout && (duration <= TimeSpan.Zero || _position < duration - TimeSpan.FromSeconds(1));
         }
     }
 

@@ -55,6 +55,9 @@ public sealed record ExportJob
 public sealed record ExportStep(string Title, IReadOnlyList<string> Arguments, TimeSpan Duration, bool WritesOutput)
 {
     public ConcatShift? Shift { get; init; }
+
+    /// <summary>It encodes video, so its first frame can take minutes.</summary>
+    public bool EncodesVideo { get; init; }
 }
 
 /// <summary>

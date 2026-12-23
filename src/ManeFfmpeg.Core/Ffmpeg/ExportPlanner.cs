@@ -228,7 +228,7 @@ public static partial class ExportPlanner
         a.AddRange(ContainerFlags(ctx, IsHevc(ctx.Args, item)));
         a.Add(ctx.Out);
         var note = ctx.Crop is null ? "Whole file, no edits: the preset runs unchanged." : "Whole file, cropped: the preset runs on it.";
-        return new ExportPlan(ExportMode.Passthrough, [new ExportStep("Exporting", a, item.Media.Duration, true)], [], item.Media.Duration, [note]);
+        return new ExportPlan(ExportMode.Passthrough, [new ExportStep("Exporting", a, item.Media.Duration, true) { EncodesVideo = !ctx.Args.VideoCopy }], [], item.Media.Duration, [note]);
     }
 
     // ---- Encode ----------------------------------------------------------------------------------------
@@ -276,7 +276,7 @@ public static partial class ExportPlanner
         if (norm.Length > 0)
             notes.Add($"Clips differ in size, frame rate or pixel format: all are converted to {ctx.Frame.Width}×{ctx.Frame.Height} like the first clip.");
         var duration = ctx.Items.Aggregate(TimeSpan.Zero, (s, it) => s + it.Clip.Duration);
-        return new ExportPlan(ExportMode.Encode, [new ExportStep("Exporting", a, duration, true)], [], duration, notes);
+        return new ExportPlan(ExportMode.Encode, [new ExportStep("Exporting", a, duration, true) { EncodesVideo = true }], [], duration, notes);
     }
 
     // ---- Stream copy ------------------------------------------------------------------------------------
@@ -501,7 +501,7 @@ public static partial class ExportPlanner
         mux.AddRange(["-t", TimeFormat.Seconds(clip.Duration), ctx.Out]);
 
         return new ExportPlan(ExportMode.SingleClipAudioCopy,
-            [new ExportStep("Cutting audio", extract, readLength, false), new ExportStep("Exporting", mux, clip.Duration, true)],
+            [new ExportStep("Cutting audio", extract, readLength, false), new ExportStep("Exporting", mux, clip.Duration, true) { EncodesVideo = true }],
             [], clip.Duration, notes);
     }
 
