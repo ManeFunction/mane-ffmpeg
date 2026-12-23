@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using ManeFfmpeg.UI.ViewModels;
 using ManeFfmpeg.UI.Views;
+using ManeFfmpeg.Core.Model;
 using ManeFfmpeg.Core.Persistence;
 
 namespace ManeFfmpeg.UI.Services;
@@ -11,6 +12,9 @@ namespace ManeFfmpeg.UI.Services;
 public sealed class WindowManager
 {
     private readonly List<MainWindow> _windows = [];
+
+    /// <summary>Windows still loading their project, and its path.</summary>
+    private readonly Dictionary<MainWindow, string> _loading = [];
 
     public static WindowManager Instance { get; } = new();
 
@@ -37,12 +41,14 @@ public sealed class WindowManager
     public async Task OpenProjectAsync(string path, MainWindow? requester)
     {
         var full = Path.GetFullPath(path);
-        if (_windows.FirstOrDefault(w => w.ViewModel.FilePath == full) is { } existing)
+        // A project being loaded counts as open: double-clicking it again meanwhile opens nothing new.
+        if (_windows.FirstOrDefault(w => FilePaths.Same(_loading.GetValueOrDefault(w) ?? w.ViewModel.FilePath, full)) is { } existing)
         {
             existing.Activate();
             return;
         }
-        var target = requester is { ViewModel.IsEmpty: true } ? requester : OpenNew(requester ?? _windows.LastOrDefault());
+        var target = requester is { ViewModel.IsEmpty: true } && !_loading.ContainsKey(requester) ? requester : OpenNew(requester ?? _windows.LastOrDefault());
+        _loading[target] = full;
         try
         {
             await target.ViewModel.LoadProjectAsync(full);
@@ -55,6 +61,10 @@ public sealed class WindowManager
             await Dialogs.InfoAsync(target, "Couldn't open the project", ex.Message);
             if (target != requester && target.ViewModel.IsEmpty)
                 target.Close();
+        }
+        finally
+        {
+            _loading.Remove(target);
         }
     }
 
