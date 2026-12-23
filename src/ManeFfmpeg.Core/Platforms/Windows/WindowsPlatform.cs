@@ -35,6 +35,7 @@ public sealed partial class WindowsPlatform : IPlatform
 
     public string ConfigDirectory => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), AppPaths.AppName);
     public string CacheDirectory => Path.Combine(LocalAppData, AppPaths.AppName, "Cache");
+    public string TempDirectory => Path.Combine(Path.GetTempPath(), "mane-ffmpeg");
     public string LogDirectory => Path.Combine(LocalAppData, AppPaths.AppName, "Logs");
 
     // Tools

@@ -261,6 +261,14 @@ public class UninstallPlanTests
     }
 
     [Fact]
+    public void Linux_keeps_temporary_files_out_of_the_shared_tmp()
+    {
+        var linux = new LinuxPlatform();
+        Assert.StartsWith(linux.CacheDirectory + "/", linux.TempDirectory);
+        Assert.Contains(linux.CacheDirectory, linux.UninstallDataPaths(keepSettings: true));
+    }
+
+    [Fact]
     public void Temporary_files_always_go()
     {
         var uninstaller = FakeUninstall.Uninstaller(new FakeUninstall());

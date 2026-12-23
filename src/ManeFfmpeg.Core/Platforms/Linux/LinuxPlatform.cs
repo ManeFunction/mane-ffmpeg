@@ -27,6 +27,12 @@ public sealed partial class LinuxPlatform : UnixPlatform
     public override string CacheDirectory => Path.Combine(Xdg("XDG_CACHE_HOME", ".cache"), LinuxName);
     public override string LogDirectory => CacheDirectory;
 
+    /// <summary>
+    /// Not /tmp, which every user shares: the first one to run the app would own the folder, and the others couldn't
+    /// export. /tmp is often in memory too, too small for a long video's audio.
+    /// </summary>
+    public override string TempDirectory => Path.Combine(CacheDirectory, "tmp");
+
     /// <summary>An XDG base directory: the variable when it holds an absolute path, else ~/<paramref name="fallback"/>.</summary>
     internal static string Xdg(string variable, string fallback) =>
         Environment.GetEnvironmentVariable(variable) is { Length: > 0 } value && Path.IsPathRooted(value)

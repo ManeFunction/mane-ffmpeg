@@ -63,6 +63,9 @@ public interface IPlatform
 
     string CacheDirectory { get; }
 
+    /// <summary>For files of a running export or setup; only this user may be able to change it.</summary>
+    string TempDirectory { get; }
+
     /// <summary>Where app.log goes.</summary>
     string LogDirectory { get; }
 

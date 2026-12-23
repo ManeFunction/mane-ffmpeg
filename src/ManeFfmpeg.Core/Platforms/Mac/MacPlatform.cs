@@ -20,6 +20,7 @@ public sealed partial class MacPlatform : UnixPlatform
     // Folders
 
     public override string ConfigDirectory => Path.Combine(Home, "Library", "Application Support", AppPaths.AppName);
+    public override string TempDirectory => Path.Combine(Path.GetTempPath(), "mane-ffmpeg");
     public override string CacheDirectory => Path.Combine(Home, "Library", "Caches", AppPaths.AppName);
     public override string LogDirectory => Path.Combine(Home, "Library", "Logs", AppPaths.AppName);
 

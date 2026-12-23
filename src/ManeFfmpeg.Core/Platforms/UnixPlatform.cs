@@ -35,6 +35,7 @@ public abstract partial class UnixPlatform : IPlatform, IUninstallSupport
     public string? FileDropBlockedReason => null;
     public abstract string ConfigDirectory { get; }
     public abstract string CacheDirectory { get; }
+    public abstract string TempDirectory { get; }
     public abstract string LogDirectory { get; }
     public abstract string FfmpegMissingHint { get; }
     public abstract string FfmpegSearchDescription { get; }

@@ -6,7 +6,6 @@ namespace ManeFfmpeg.Core.Persistence;
 public static class AppPaths
 {
     public const string AppName = "Mane FFmpeg";
-    private const string TempName = "mane-ffmpeg";
 
     /// <summary>Overrides both folders (tests use a temp directory).</summary>
     public static string? RootOverride { get; set; }
@@ -17,5 +16,5 @@ public static class AppPaths
     public static string CacheDirectory =>
         RootOverride is { } root ? Path.Combine(root, "cache") : Platform.Current.CacheDirectory;
 
-    public static string TempDirectory => Path.Combine(Path.GetTempPath(), TempName);
+    public static string TempDirectory => Platform.Current.TempDirectory;
 }
