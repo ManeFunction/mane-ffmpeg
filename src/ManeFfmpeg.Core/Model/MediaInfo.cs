@@ -35,7 +35,7 @@ public sealed record MediaInfo
         audioIndex >= 0 && audioIndex < AudioStreams.Length ? AudioStreams[audioIndex] : null;
 
     /// <summary>Where <paramref name="stream"/> ends; the container duration when the stream has none of its own.</summary>
-    public TimeSpan AudioEnd(AudioStreamInfo stream) => stream.Duration ?? Duration;
+    public TimeSpan AudioEnd(AudioStreamInfo stream) => stream.Duration is { } length ? stream.StartOffset + length : Duration;
 
     /// <summary>
     /// Containers whose timestamp seeking can land after the wanted keyframe (MPEG-TS/PS, AVI, FLV, raw
@@ -98,6 +98,11 @@ public sealed record AudioStreamInfo
     public string ChannelLayout { get; init; } = "";
     public string? Language { get; init; }
     public string? Title { get; init; }
+
+    /// <summary>When the first sample plays, relative to the container start (0-based time).</summary>
+    public TimeSpan StartOffset { get; init; }
+
+    /// <summary>How long the stream itself runs from there.</summary>
     public TimeSpan? Duration { get; init; }
 
     /// <summary>A layout name ffmpeg's aformat accepts, even when ffprobe reported none.</summary>

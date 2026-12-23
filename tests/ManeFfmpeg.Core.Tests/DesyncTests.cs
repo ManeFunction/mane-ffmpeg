@@ -413,9 +413,10 @@ public class DesyncIntegrationTests(FfmpegFixture media) : IClassFixture<FfmpegF
         // Not the whole file: that would be exported as it is, which keeps the timestamps.
         var clip = Clip.Create("a", TimeSpan.Zero, TimeSpan.FromSeconds(11.5));
 
-        var broken = await ExportAsync(path, info, new Timeline([clip]));
-        // Read back to back, the beeps after the extra second are a second late.
-        Assert.Contains(broken.Beeps, b => Math.Abs(b - 7.02) < 0.06);
+        var unrepaired = await ExportAsync(path, info, new Timeline([clip]));
+        // The export goes by the timestamps, so even without a repair the extra second doesn't push the rest later.
+        Assert.Equal(5, unrepaired.Beeps.Count);
+        Assert.All(unrepaired.Beeps.Zip([2.0, 4, 6, 8, 10]), b => Assert.InRange(b.First - b.Second, -0.05, 0.1));
 
         var (repaired, fixes) = DesyncRepair.Apply(new Timeline([clip]), _ => report, _ => CutGrid.For(info));
         Assert.Single(fixes);

@@ -152,6 +152,7 @@ public sealed class Ffprobe(FfmpegTools tools)
                         ChannelLayout = Str(s, "channel_layout") ?? "",
                         Language = tags.ValueKind == JsonValueKind.Object ? Str(tags, "language") : null,
                         Title = tags.ValueKind == JsonValueKind.Object ? Str(tags, "title") : null,
+                        StartOffset = SignedSeconds(Str(s, "start_time")),
                         Duration = duration > TimeSpan.Zero ? duration : null,
                     });
                 }
@@ -160,15 +161,17 @@ public sealed class Ffprobe(FfmpegTools tools)
 
         var formatDuration = Seconds(Str(format, "duration"));
         var startTime = SignedSeconds(Str(format, "start_time"));
+        // Stream times as the file gives them, until here.
+        TimeSpan FromStart(TimeSpan time) => time > startTime ? time - startTime : TimeSpan.Zero;
         if (video is not null)
-            video = video with { StartOffset = video.StartOffset - startTime < TimeSpan.Zero ? TimeSpan.Zero : video.StartOffset - startTime };
+            video = video with { StartOffset = FromStart(video.StartOffset) };
         return new MediaInfo
         {
             Duration = formatDuration > TimeSpan.Zero ? formatDuration : streamDuration,
             StartTime = startTime,
             FormatName = Str(format, "format_name") ?? "",
             Video = video,
-            AudioStreams = audio.ToImmutable(),
+            AudioStreams = [.. audio.Select(a => a with { StartOffset = FromStart(a.StartOffset) })],
         };
     }
 

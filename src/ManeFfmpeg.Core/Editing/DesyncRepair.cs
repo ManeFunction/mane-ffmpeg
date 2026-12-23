@@ -36,7 +36,7 @@ public sealed record DesyncFix(string SourceId, TimeSpan At, DesyncFixKind Kind,
 
 /// <summary>
 /// Repairs audio breaks (<see cref="AudioBreak"/>) inside clips, so the sound stays in sync with the picture wherever
-/// samples are played back to back (the preview, every export). A clip read from a fresh start is always in sync, so a
+/// samples are played back to back (the preview, players of copied audio). A clip read from a fresh start is always in sync, so a
 /// break only does harm inside a clip, from the break to the clip's end:
 /// <list type="bullet">
 /// <item>a gap is cut right after it: the sound up to the cut is early by the gap, the clip after it is in sync;</item>

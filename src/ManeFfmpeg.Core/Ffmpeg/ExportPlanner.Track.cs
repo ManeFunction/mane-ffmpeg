@@ -42,15 +42,10 @@ public static partial class ExportPlanner
             else
             {
                 var file = heard[clip.Id];
-                var trim = Input(inputs, file.File.Path, file.Info, span.ReadFrom, span.Length);
-                graph.Append($"[{nextInput}:{file.Stream.Index}]");
-                if (trim.Length > 0)
-                    graph.Append($"atrim={trim}duration={TimeFormat.Seconds(span.Length)},asetpts=PTS-STARTPTS,");
-                graph.Append(fmt);
+                graph.Append(ReadAudio(file, span.ReadFrom, span.Length, fmt, ref nextInput, inputs));
                 if (!Gain.IsUnity(clip.Volume))
                     graph.Append(VolumeFilter(clip.Volume));
                 graph.Append(CultureInfo.InvariantCulture, $",apad=whole_len={samples},atrim=end_sample={samples}[t{count}];");
-                nextInput++;
             }
             labels.Append($"[t{count}]");
             count++;

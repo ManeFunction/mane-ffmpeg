@@ -11,6 +11,9 @@ public static partial class ExportPlanner
 {
     // ---- Audio only ------------------------------------------------------------------------------------
 
+    /// <summary>How much later than its clip copied audio may start.</summary>
+    private static readonly TimeSpan LateStart = TimeSpan.FromMilliseconds(100);
+
     /// <summary>
     /// The file extension (without the dot) that holds audio in <paramref name="codec"/> as it is, for an ffprobe codec
     /// name or an ffmpeg encoder name; null (ffmpeg's default encoder) gets .m4a. Matroska audio (.mka) carries the rest.
@@ -85,6 +88,8 @@ public static partial class ExportPlanner
             return null;
         return heard.Layout(item.Clip) is AudioLayout.Placed { Placement: { IsSilent: false } placement }
             && placement.Lead <= Tolerance && placement.Tail <= Tolerance
+            // Sound that starts well after the clip needs silence before it; a few packets late is how files usually are.
+            && heard.Stream.StartOffset - placement.ReadFrom <= LateStart
             ? (item, placement)
             : null;
     }

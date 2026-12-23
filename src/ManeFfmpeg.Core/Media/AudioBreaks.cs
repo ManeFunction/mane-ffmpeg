@@ -6,8 +6,8 @@ using ManeFfmpeg.Core.Model;
 namespace ManeFfmpeg.Core.Media;
 
 /// <summary>
-/// A place in a source (0-based file time) where its audio timestamps and its samples disagree. A player or an export
-/// that plays the samples back to back (mpv, ffmpeg's filters) drifts from the picture there, by <see cref="Drift"/>:
+/// A place in a source (0-based file time) where its audio timestamps and its samples disagree. A player that plays
+/// the samples back to back (mpv, which the preview uses) drifts from the picture there, by <see cref="Drift"/>:
 /// positive means more audio than time (packets squeezed together, such as a recorder re-sending the last second),
 /// so the sound after it is heard later; negative means a gap in the timestamps, so it is heard earlier.
 /// </summary>

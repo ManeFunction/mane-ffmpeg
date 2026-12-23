@@ -335,7 +335,7 @@ public class MixTests
         var graph = Graph(plan);
         // 2 s of silence, then 8 s of the song from 5 s (read from the file's start, as audio files are), at half volume.
         Assert.Contains("anullsrc=r=48000:cl=stereo,atrim=end_sample=96000[t0];", graph);
-        Assert.Contains("[2:0]atrim=start=5.000000:duration=8.000000,asetpts=PTS-STARTPTS,aformat=sample_rates=48000:channel_layouts=stereo,volume=0.5,apad=whole_len=384000,atrim=end_sample=384000[t1];", graph);
+        Assert.Contains("[2:0]atrim=start=5.000000:duration=8.000000,asetpts=PTS-5.000000/TB,aresample=async=1:first_pts=0,aformat=sample_rates=48000:channel_layouts=stereo,volume=0.5,apad=whole_len=384000,atrim=end_sample=384000[t1];", graph);
         Assert.Contains("[t0][t1]concat=n=2:v=0:a=1,asetpts=N/SR/TB[atrack];", graph);
         Assert.EndsWith("concat=n=1:v=1:a=1[vout][amain];[amain][atrack]amix=inputs=2:normalize=0:duration=first:dropout_transition=0[aout]", graph);
         Assert.Contains(plan.Steps[^1].Arguments.ToList(), a => a == "/m/song.mp3");
@@ -369,8 +369,8 @@ public class MixTests
         // The first clip starts at the keyframe 0.5 s before its in point: A2 from 0.5 s before the timeline, which is
         // silence, then 1.5 s of the song; the second clip's 1 s from 1.5 s into the timeline.
         Assert.Contains("anullsrc=r=48000:cl=stereo,atrim=end_sample=24000[t0];", graph);
-        Assert.Contains("[3:0]aformat=sample_rates=48000:channel_layouts=stereo,apad=whole_len=72000,atrim=end_sample=72000[t1];", graph);
-        Assert.Contains("[4:0]atrim=start=1.500000:duration=1.000000,asetpts=PTS-STARTPTS,", graph);
+        Assert.Contains("[3:0]aresample=async=1:first_pts=0,aformat=sample_rates=48000:channel_layouts=stereo,apad=whole_len=72000,atrim=end_sample=72000[t1];", graph);
+        Assert.Contains("[4:0]atrim=start=1.500000:duration=1.000000,asetpts=PTS-1.500000/TB,", graph);
         Assert.Contains("[a0][a1]concat=n=2:v=0:a=1[amain];[amain][atrack]amix=inputs=2:normalize=0:duration=first:dropout_transition=0[ashift]", graph);
     }
 

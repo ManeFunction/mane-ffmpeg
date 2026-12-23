@@ -100,6 +100,44 @@ public class ExportIntegrationTests(FfmpegFixture media) : IClassFixture<FfmpegF
         Assert.Equal(640, info.Video!.Width);
     }
 
+    /// <summary>
+    /// Audio that starts 2 s into the video, or has a 1 s gap in its timestamps, stays in sync in every way of exporting it.
+    /// </summary>
+    [FfmpegFact]
+    public async Task Audio_that_starts_late_or_has_a_gap_stays_where_it_is()
+    {
+        var late = Path.Combine(media.Directory, "late.mp4");
+        // Beeps at 2, 4, 6… with the flashes, and no audio at all before 2 s.
+        await Cli.Wrap(FfmpegFixture.Tools!.Ffmpeg).WithArguments(["-nostdin", "-loglevel", "error", "-y", "-i", media.NoAudio,
+            "-itsoffset", "2", "-t", "6", "-i", media.Sync30, "-map", "0:v", "-map", "1:a", "-c", "copy", late]).ExecuteAsync();
+        var stream = Assert.Single((await media.ProbeAsync(late)).AudioStreams);
+        Assert.InRange(stream.StartOffset.TotalSeconds, 1.9, 2.01);
+
+        // The filter graph, from the start and from 1 s.
+        var (plan, _, output) = await ExportAsync(FastEncode, "mp4", [("a", late)], C("a", 0, 5), C("a", 1, 6));
+        Assert.Equal(ExportMode.Encode, plan.Mode);
+        AssertTimes([2.0, 4.0, 6.0, 8.0], (await media.MeasureAsync(output)).Beeps, BeepTolerance, "encoded beeps");
+
+        // Copied next to the video, which keeps timestamps.
+        (plan, _, output) = await ExportAsync(FastEncode, "mp4", [("a", late)], C("a", 1, 6));
+        Assert.Equal(ExportMode.SingleClipAudioCopy, plan.Mode);
+        AssertTimes([1.0, 3.0], (await media.MeasureAsync(output)).Beeps, BeepTolerance, "copied beeps");
+
+        // Alone, a copy would lose the silence before it, unless the clip starts after it.
+        (plan, _, output) = await ExportAsync(Preset.ExtractAudio, "flac", [("a", late)], C("a", 0, 5.5));
+        Assert.Equal(ExportMode.AudioEncode, plan.Mode);
+        AssertTimes([2.0, 4.0], (await media.MeasureAudioAsync(output)).Beeps, BeepTolerance, "extracted beeps");
+        (plan, _, _) = await ExportAsync(Preset.ExtractAudio, "m4a", [("a", late)], C("a", 3, 5.5));
+        Assert.Equal(ExportMode.AudioCopy, plan.Mode);
+
+        // Beeps at 0, 2, 5 and 7 s of the gap file, behind a 6 s video (one right at the start isn't measured).
+        var gap = Path.Combine(media.Directory, "gap.mp4");
+        await Cli.Wrap(FfmpegFixture.Tools!.Ffmpeg).WithArguments(["-nostdin", "-loglevel", "error", "-y", "-i", media.NoAudio,
+            "-i", media.AudioGap, "-map", "0:v", "-map", "1:a", "-c", "copy", "-t", "6", gap]).ExecuteAsync();
+        (_, _, output) = await ExportAsync(FastEncode, "mp4", [("a", gap)], C("a", 0, 6), C("a", 1, 6));
+        AssertTimes([2.0, 5.0, 7.0, 10.0], (await media.MeasureAsync(output)).Beeps, 0.045, "beeps around the gap");
+    }
+
     /// <summary>A PAL widescreen clip (720×576, shown as 1024×576) joined to a 16:9 one keeps its shape.</summary>
     [FfmpegFact]
     public async Task Joined_clips_with_non_square_pixels_arent_squeezed()

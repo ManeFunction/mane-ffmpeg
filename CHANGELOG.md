@@ -28,6 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - An export can't replace any of the project's own files. Before, it only checked the files on the timeline and missed
   paths that go through a linked folder.
 - Opening the same project twice quickly, or through a linked folder, no longer opens it in two windows.
+- Sound that starts later than its video, or has a gap in its timestamps, stays in sync in exports. Before, everything
+  after the missing part played too early.
 
 ## [3.2.2] - 2026-12-21
 

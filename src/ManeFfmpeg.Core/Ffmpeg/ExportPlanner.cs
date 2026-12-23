@@ -243,8 +243,8 @@ public static partial class ExportPlanner
         for (var i = 0; i < n; i++)
         {
             var item = ctx.Items[i];
-            var trim = Input(inputs, item, item.Clip.In, item.Clip.Duration);
-            graph.Append($"[{i}:{item.Video.Index}]trim={trim}duration={TimeFormat.Seconds(item.Clip.Duration)},setpts=PTS-STARTPTS{norm}[v{i}];");
+            var cut = Input(inputs, item, item.Clip.In, item.Clip.Duration);
+            graph.Append($"[{i}:{item.Video.Index}]trim={TrimStart(cut)}duration={TimeFormat.Seconds(item.Clip.Duration)},setpts=PTS-STARTPTS{norm}[v{i}];");
         }
 
         var audioInput = n;
@@ -476,7 +476,7 @@ public static partial class ExportPlanner
         };
 
         var mux = new List<string>(Prefix);
-        var trim = Input(mux, item, clip.In, clip.Duration);
+        var cut = Input(mux, item, clip.In, clip.Duration);
         // The copied cut starts at the first whole packet at or after readFrom, and its timestamps say how far after
         // (up to a packet: 21 ms of AAC, 85 ms of ALAC). ffmpeg moves an input's start to zero, which would play the
         // audio that much early; "-seek_timestamp 1 -ss 0" keeps its timestamps as they are.
@@ -486,8 +486,8 @@ public static partial class ExportPlanner
         mux.AddRange(["-i", tmp, "-map", $"0:{item.Video.Index}", "-map", "1:a:0"]);
         var notes = new List<string> { "Audio is copied without re-encoding (cut separately, then muxed)." };
         var videoFilters = new List<string>();
-        if (trim.Length > 0)
-            videoFilters.Add($"trim={trim}duration={TimeFormat.Seconds(clip.Duration)},setpts=PTS-STARTPTS");
+        if (cut is not null)
+            videoFilters.Add($"trim={TrimStart(cut)}duration={TimeFormat.Seconds(clip.Duration)},setpts=PTS-STARTPTS");
         if (ctx.VideoFilter is { } videoFilter)
             videoFilters.Add(videoFilter);
         if (videoFilters.Count > 0)
@@ -542,12 +542,7 @@ public static partial class ExportPlanner
         if (placement.IsSilent)
             return $"anullsrc=r={format.Rate}:cl={format.Layout},atrim=duration={len},asetpts=N/SR/TB";
 
-        var trim = Input(inputs, heard.File.Path, heard.Info, placement.ReadFrom, placement.ReadLength);
-        var chain = new StringBuilder($"[{nextInput}:{heard.Stream.Index}]");
-        if (trim.Length > 0)
-            chain.Append($"atrim={trim}duration={TimeFormat.Seconds(placement.ReadLength)},asetpts=PTS-STARTPTS,");
-        chain.Append(fmt);
-        nextInput++;
+        var chain = new StringBuilder(ReadAudio(heard, placement.ReadFrom, placement.ReadLength, fmt, ref nextInput, inputs));
         if (placement.Lead > TimeSpan.Zero)
         {
             var samples = Samples(placement.Lead, format.Rate);
@@ -577,13 +572,10 @@ public static partial class ExportPlanner
         {
             var samples = Samples(at + length, rate) - Samples(at, rate);
             at += length;
-            var trim = Input(inputs, heard.File.Path, heard.Info, readFrom, length);
-            graph.Append($"[{nextInput}:{heard.Stream.Index}]");
-            if (trim.Length > 0)
-                graph.Append($"atrim={trim}duration={TimeFormat.Seconds(length)},asetpts=PTS-STARTPTS,");
-            graph.Append(fmt).Append(CultureInfo.InvariantCulture, $",apad=whole_len={samples},atrim=end_sample={samples}[lp{nextInput}];");
-            labels.Append($"[lp{nextInput}]");
-            nextInput++;
+            var label = $"[lp{nextInput}]";
+            graph.Append(ReadAudio(heard, readFrom, length, fmt, ref nextInput, inputs))
+                .Append(CultureInfo.InvariantCulture, $",apad=whole_len={samples},atrim=end_sample={samples}{label};");
+            labels.Append(label);
         }
         return graph.Append(labels).Append($"concat=n={pieces.Count}:v=0:a=1,asetpts=N/SR/TB").ToString();
     }
@@ -594,15 +586,11 @@ public static partial class ExportPlanner
     {
         var period = Samples(loop.Period, rate);
         var phase = Samples(loop.Phase, rate);
-        var loopTrim = Input(inputs, heard.File.Path, heard.Info, TimeSpan.Zero, loop.Period);
-        var looped = new StringBuilder($"[{nextInput}:{heard.Stream.Index}]");
-        if (loopTrim.Length > 0)
-            looped.Append($"atrim={loopTrim}duration={TimeFormat.Seconds(loop.Period)},asetpts=PTS-STARTPTS,");
-        looped.Append(fmt).Append(CultureInfo.InvariantCulture,
+        var looped = new StringBuilder(ReadAudio(heard, TimeSpan.Zero, loop.Period, fmt, ref nextInput, inputs));
+        looped.Append(CultureInfo.InvariantCulture,
             $",apad=whole_dur={TimeFormat.Seconds(loop.Period)},atrim=end_sample={period},aloop=loop=-1:size={period}");
         looped.Append(CultureInfo.InvariantCulture,
             $",atrim=start_sample={phase}:end_sample={phase + Samples(length, rate)},asetpts=N/SR/TB");
-        nextInput++;
         return looped.ToString();
     }
 
@@ -610,30 +598,47 @@ public static partial class ExportPlanner
 
     /// <summary>
     /// Adds an input reading [start, start+length) of the clip's file. Where seeking is unreliable it seeks
-    /// <see cref="PreRoll"/> early and returns the "start=…:" part of a trim that cuts exactly.
+    /// <see cref="PreRoll"/> early and returns where in the read stretch the wanted part starts, to be trimmed exactly in
+    /// the graph; null when the input reads just that part.
     /// </summary>
-    private static string Input(List<string> inputs, Item item, TimeSpan start, TimeSpan length) =>
+    private static TimeSpan? Input(List<string> inputs, Item item, TimeSpan start, TimeSpan length) =>
         Input(inputs, item.Source.Path, item.Media, start, length);
 
     /// <summary>
     /// Like the clip's file, for any file. Audio-only files are read from their start and trimmed in the graph:
     /// seeking in MP3 or ADTS lands on estimated timestamps, and decoding audio up to the cut is cheap.
     /// </summary>
-    private static string Input(List<string> inputs, string path, MediaInfo media, TimeSpan start, TimeSpan length)
+    private static TimeSpan? Input(List<string> inputs, string path, MediaInfo media, TimeSpan start, TimeSpan length)
     {
         if (media.Video is null)
         {
             inputs.AddRange(["-t", TimeFormat.Seconds(start + length), "-i", path]);
-            return start > TimeSpan.Zero ? $"start={TimeFormat.Seconds(start)}:" : "";
+            return start > TimeSpan.Zero ? start : null;
         }
         if (!media.HasUnreliableSeeking)
         {
             inputs.AddRange(["-ss", TimeFormat.Seconds(start), "-t", TimeFormat.Seconds(length), "-i", path]);
-            return "";
+            return null;
         }
         var seek = start > PreRoll ? start - PreRoll : TimeSpan.Zero;
         inputs.AddRange(["-ss", TimeFormat.Seconds(seek), "-t", TimeFormat.Seconds(start - seek + length), "-i", path]);
-        return $"start={TimeFormat.Seconds(start - seek)}:";
+        return start - seek;
+    }
+
+    /// <summary>"start=…:" for a trim filter, or "" without a cut.</summary>
+    private static string TrimStart(TimeSpan? cut) => cut is { } start ? $"start={TimeFormat.Seconds(start)}:" : "";
+
+    /// <summary>
+    /// Adds an input reading [start, start+length) of a heard file and returns the start of its chain, up to and with
+    /// <paramref name="fmt"/>. The samples are laid out by their timestamps: sound that starts after the video, or goes on
+    /// after a gap, stays where it is instead of moving up.
+    /// </summary>
+    private static string ReadAudio(HeardAudio heard, TimeSpan start, TimeSpan length, string fmt, ref int nextInput, List<string> inputs)
+    {
+        var trim = Input(inputs, heard.File.Path, heard.Info, start, length) is { } cut
+            ? $"atrim={TrimStart(cut)}duration={TimeFormat.Seconds(length)},asetpts=PTS-{TimeFormat.Seconds(cut)}/TB,"
+            : "";
+        return $"[{nextInput++}:{heard.Stream.Index}]{trim}aresample=async=1:first_pts=0,{fmt}";
     }
 
     /// <summary>
