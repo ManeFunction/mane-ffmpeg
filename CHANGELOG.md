@@ -38,6 +38,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   Delete removed the selected clips.
 - An update set to install on quit is installed even if you check for updates again or open another copy of the app
   before quitting.
+- Uninstalling checks that the app can be deleted before it removes anything. Before, a copy in a read-only folder stayed
+  while its settings and menu items were gone.
 
 ## [3.2.2] - 2026-12-21
 

@@ -184,7 +184,8 @@ public static class UpdateInstaller
         Platform.Current.StartDetachedScript(script);
     }
 
-    private static bool IsWritable(string directory)
+    /// <summary>Whether files can be added to and deleted from <paramref name="directory"/>.</summary>
+    internal static bool IsWritable(string directory)
     {
         var probe = Path.Combine(directory, $".mane-ffmpeg-write-test-{Guid.NewGuid():N}");
         try

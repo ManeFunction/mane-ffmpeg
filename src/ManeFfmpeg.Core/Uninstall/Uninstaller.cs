@@ -37,6 +37,22 @@ public sealed class Uninstaller(
     /// <summary>What uninstalling deletes of the running copy; null when it doesn't run from a release package.</summary>
     public AppFiles? App => installed is not null ? platform.UninstallApp(installed) : null;
 
+    /// <summary>
+    /// Why the script couldn't delete the app, or null when it can. It runs after the app has quit, with nobody to tell,
+    /// and by then everything else would be gone.
+    /// </summary>
+    private string? CannotDeleteAppReason()
+    {
+        if (App is not { } app)
+            return null;
+        // Deleting takes write access to the folder that holds what's deleted.
+        var holder = app.Entries is null ? Path.GetDirectoryName(Path.GetFullPath(app.Folder)) ?? app.Folder : app.Folder;
+        return UpdateInstaller.IsWritable(holder)
+            ? null
+            : $"You can't delete files in {holder}, so the app would stay. Nothing was removed. Uninstall from an account that " +
+              "can, or move the app to a folder of your own first.";
+    }
+
     /// <summary>The folders and files the script deletes besides the app.</summary>
     public IReadOnlyList<string> DataPaths(bool keepSettings) =>
         platform.UninstallDataPaths(keepSettings).Append(AppPaths.TempDirectory).Distinct().ToList();
@@ -138,7 +154,7 @@ public sealed class Uninstaller(
     private void Start(PreparedUninstall prepared) => platform.StartDetachedScript(prepared.Script);
 
     /// <summary>
-    /// The whole uninstall, for either front end: refuses while another copy runs, asks, gets the app ready to quit,
+    /// The whole uninstall, for either front end: refuses while another copy runs or the app can't be deleted, asks, gets the app ready to quit,
     /// removes the system entries and writes the script, tells the user what stayed, and only then starts the script
     /// and quits. Returns whether the script started; when it returns false, nothing was removed unless
     /// <see cref="IUninstallFrontEnd.FailedAsync"/> said so.
@@ -148,6 +164,12 @@ public sealed class Uninstaller(
         if (OtherCopies().Count > 0)
         {
             await frontEnd.RefuseAsync();
+            return false;
+        }
+        if (CannotDeleteAppReason() is { } reason)
+        {
+            AppLog.Write($"Uninstall: {reason}");
+            await frontEnd.FailedAsync(reason);
             return false;
         }
         if (await frontEnd.ConfirmAsync(this) is not { } keepSettings)

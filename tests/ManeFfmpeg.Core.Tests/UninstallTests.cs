@@ -298,12 +298,13 @@ public class UninstallerTests
         };
         var frontEnd = new FrontEnd(keep: true);
 
-        Assert.True(await FakeUninstall.Uninstaller(platform, installed: "/opt/app").RunAsync(frontEnd));
+        var app = Path.Combine(Path.GetTempPath(), "app");
+        Assert.True(await FakeUninstall.Uninstaller(platform, installed: app).RunAsync(frontEnd));
 
         Assert.Equal(["menu"], ran);
         Assert.Contains("finish Not removed: Broken entry (denied)", frontEnd.Calls);
         var plan = Assert.Single(platform.Plans);
-        Assert.Equal("/opt/app", plan.App!.Folder);
+        Assert.Equal(app, plan.App!.Folder);
         Assert.DoesNotContain("/config", plan.Remove);
         Assert.Contains(Persistence.AppPaths.TempDirectory, plan.Remove);
         Assert.Single(platform.Started);
@@ -329,6 +330,20 @@ public class UninstallerTests
         Assert.False(await FakeUninstall.Uninstaller(platform).RunAsync(frontEnd));
         Assert.Empty(platform.Plans);
         Assert.DoesNotContain("quit", frontEnd.Calls);
+    }
+
+    [Fact]
+    public async Task Refuses_when_the_app_cannot_be_deleted()
+    {
+        var ran = false;
+        var platform = new FakeUninstall { Steps = [new("Menu items", () => ran = true)] };
+        var frontEnd = new FrontEnd();
+        var missing = Path.Combine(Path.GetTempPath(), $"mane-ffmpeg-missing-{Guid.NewGuid():N}");
+        Assert.False(await FakeUninstall.Uninstaller(platform, installed: Path.Combine(missing, "app")).RunAsync(frontEnd));
+        Assert.Contains(missing, Assert.Single(frontEnd.Calls));
+        Assert.StartsWith("failed ", frontEnd.Calls[0]);
+        Assert.False(ran);
+        Assert.Empty(platform.Plans);
     }
 
     [Fact]
