@@ -669,9 +669,17 @@ public partial class MainWindow : Window, IMainWindowView
         if (layout.Window is { } w)
         {
             WindowStartupLocation = WindowStartupLocation.Manual;
-            Position = new PixelPoint(w.X, w.Y);
             Width = Math.Max(MinWidth, w.Width);
             Height = Math.Max(MinHeight, w.Height);
+            var position = new PixelPoint(w.X, w.Y);
+            if ((Screens.Primary ?? Screens.All.FirstOrDefault()) is { } main
+                && !Screens.All.Any(s => WindowPlacement.IsReachable(position, Width * s.Scaling, s.WorkingArea)))
+            {
+                Width = Math.Clamp(Width, MinWidth, Math.Max(MinWidth, main.WorkingArea.Width / main.Scaling));
+                Height = Math.Clamp(Height, MinHeight, Math.Max(MinHeight, main.WorkingArea.Height / main.Scaling));
+                position = WindowPlacement.Center(PixelSize.FromSize(new Size(Width, Height), main.Scaling), main.WorkingArea);
+            }
+            Position = position;
             if (w.Maximized)
                 WindowState = WindowState.Maximized;
         }

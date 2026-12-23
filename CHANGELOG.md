@@ -43,6 +43,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Uninstalling on Linux removes the icon and the `mane-ffmpeg` command even when the app menu entry was never installed.
 - On Linux with several users, everyone can export. Before, only the first one to use the app could, because its temporary
   files were in a folder in `/tmp` that belonged to them. They're in the app's cache folder now.
+- A project saved on a monitor that's no longer connected opens on the main one instead of off screen.
 
 ## [3.2.2] - 2026-12-21
 
