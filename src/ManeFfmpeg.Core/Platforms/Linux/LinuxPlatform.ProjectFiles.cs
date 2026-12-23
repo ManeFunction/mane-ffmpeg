@@ -50,7 +50,7 @@ public sealed partial class LinuxPlatform
     public override async Task UnregisterProjectFilesAsync()
     {
         // Without the type, .mfvp files are plain JSON again; the desktop file stays as the menu entry.
-        File.Delete(MimePackage);
+        DeleteFiles(MimePackage);
         await RunAsync("update-mime-database", Path.Combine(DataHome, "mime"));
         if (File.Exists(MimeAppsList))
             AtomicFile.WriteAllText(MimeAppsList, WithoutAssociations(File.ReadAllText(MimeAppsList), MimeType));

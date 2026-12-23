@@ -40,6 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   before quitting.
 - Uninstalling checks that the app can be deleted before it removes anything. Before, a copy in a read-only folder stayed
   while its settings and menu items were gone.
+- Uninstalling on Linux removes the icon and the `mane-ffmpeg` command even when the app menu entry was never installed.
 
 ## [3.2.2] - 2026-12-21
 

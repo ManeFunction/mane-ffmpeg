@@ -225,6 +225,35 @@ public class UninstallPlanTests
     }
 
     [Fact]
+    public void Linux_deletes_the_other_files_when_one_is_missing_or_stuck()
+    {
+        var dir = Directory.CreateTempSubdirectory("mane-ffmpeg-uninstall-test-").FullName;
+        try
+        {
+            string New(string name)
+            {
+                var path = Path.Combine(dir, name);
+                File.WriteAllText(path, "");
+                return path;
+            }
+            var icon = New("icon.png");
+            LinuxPlatform.DeleteFiles(Path.Combine(dir, "missing", "a.desktop"), icon);
+            Assert.False(File.Exists(icon));
+
+            // A folder can't be deleted as a file.
+            var stuck = Directory.CreateDirectory(Path.Combine(dir, "stuck")).FullName;
+            var link = New("mane-ffmpeg");
+            var error = Assert.Throws<IOException>(() => LinuxPlatform.DeleteFiles(stuck, link));
+            Assert.Contains(stuck, error.Message);
+            Assert.False(File.Exists(link));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Every_platform_lists_its_entries_for_the_confirmation()
     {
         foreach (var platform in new IPlatform[] { new MacPlatform(), new LinuxPlatform(), new WindowsPlatform() })

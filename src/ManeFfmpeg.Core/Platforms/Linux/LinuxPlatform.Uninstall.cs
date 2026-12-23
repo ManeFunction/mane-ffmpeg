@@ -23,14 +23,38 @@ public sealed partial class LinuxPlatform
         new("Project file type (.mfvp)", UnregisterProjectFilesAsync),
         new("App menu entry and icon, and the mane-ffmpeg command", async () =>
         {
-            File.Delete(DesktopFile);
-            File.Delete(IconFile);
             // Only the link install.sh made: a mane-ffmpeg of the user's own stays.
-            if (new FileInfo(CommandLink).LinkTarget is not null)
-                File.Delete(CommandLink);
+            DeleteFiles(new FileInfo(CommandLink).LinkTarget is not null
+                ? [DesktopFile, IconFile, CommandLink]
+                : [DesktopFile, IconFile]);
             await RunAsync("update-desktop-database", Path.GetDirectoryName(DesktopFile)!);
         }),
     ];
+
+    /// <summary>
+    /// Deletes every one of <paramref name="files"/> that is there (the app may never have been installed, so not even
+    /// their folders have to be), then throws if some couldn't be.
+    /// </summary>
+    internal static void DeleteFiles(params string[] files)
+    {
+        var problems = new List<string>();
+        foreach (var file in files)
+        {
+            try
+            {
+                File.Delete(file);
+            }
+            catch (DirectoryNotFoundException)
+            {
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                problems.Add(ex.Message);
+            }
+        }
+        if (problems.Count > 0)
+            throw new IOException(string.Join(" ", problems));
+    }
 
     /// <summary>What the release tarball holds next to app/ (scripts/package-linux.sh).</summary>
     private static readonly string[] BundleFiles = ["install.sh", "mane-ffmpeg.png", "mane-ffmpeg.desktop", "mane-ffmpeg-mime.xml"];
