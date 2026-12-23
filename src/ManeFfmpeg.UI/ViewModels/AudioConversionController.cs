@@ -1,5 +1,6 @@
 using ManeFfmpeg.Core.Ffmpeg;
 using ManeFfmpeg.Core.Media;
+using ManeFfmpeg.UI.Services;
 
 namespace ManeFfmpeg.UI.ViewModels;
 
@@ -8,7 +9,7 @@ namespace ManeFfmpeg.UI.ViewModels;
 /// dialog asks for, several at once, each file showing its progress on its row. The project is read-only meanwhile
 /// (it holds the <see cref="ToolSlot"/>).
 /// </summary>
-internal sealed class AudioConversionController(MainWindowViewModel owner, IExportBar bar) : BatchBarJob(bar)
+internal sealed class AudioConversionController(IExportHost owner, IExportBar bar, IProjectServices app) : BatchBarJob(bar, app)
 {
     private static readonly BatchBarTexts Texts = new("file", "converted", "Conversion", "Converting failed",
         "Audio conversion finished with errors", "Audio converted", "file");

@@ -18,8 +18,8 @@ public enum PreviewMode
 /// <summary>One project's preview: the player, transport, source preview with marks, and compact mode.</summary>
 public sealed partial class PreviewViewModel : ViewModelBase, IDisposable
 {
-    private readonly MainWindowViewModel _owner;
-    private readonly AppServices _app = AppServices.Instance;
+    private readonly IPreviewHost _owner;
+    private readonly IProjectServices _app;
 
     private readonly DispatcherTimer _reloadTimer;
     private PreviewPlayer? _preview;
@@ -155,9 +155,10 @@ public sealed partial class PreviewViewModel : ViewModelBase, IDisposable
 
     public string MarksText => $"In {(MarkIn is { } i ? TimeFormat.Display(i) : "—")} · Out {(MarkOut is { } o ? TimeFormat.Display(o) : "—")}";
 
-    public PreviewViewModel(MainWindowViewModel owner)
+    public PreviewViewModel(IPreviewHost owner, IProjectServices app)
     {
         _owner = owner;
+        _app = app;
         owner.StateChanged += (_, _) => OnProjectChanged();
         owner.Catalog.Changed += _ => OnProjectChanged();
         _reloadTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(250), DispatcherPriority.Background, OnReloadTimer);
@@ -274,7 +275,7 @@ public sealed partial class PreviewViewModel : ViewModelBase, IDisposable
             _ = PrepareSilenceAsync();
             return;
         }
-        var timeline = PreviewTimeline.For(State, _owner.Media, _silencePath);
+        var timeline = PreviewTimeline.For(State, Catalog.Media, _silencePath);
         if (timeline is null)
         {
             PreviewMessage = _owner.Sources.Any(s => s.IsProblem) ? "Some videos are missing; relink them in the Files panel." : "Analyzing videos…";

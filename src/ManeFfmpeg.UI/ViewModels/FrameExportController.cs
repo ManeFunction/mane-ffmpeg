@@ -1,6 +1,7 @@
 using ManeFfmpeg.Core.Editing;
 using ManeFfmpeg.Core.Ffmpeg;
 using ManeFfmpeg.Core.Model;
+using ManeFfmpeg.UI.Services;
 
 namespace ManeFfmpeg.UI.ViewModels;
 
@@ -9,7 +10,7 @@ namespace ManeFfmpeg.UI.ViewModels;
 /// size and folder the Export frames dialog asks for. The project is read-only meanwhile (it holds the
 /// <see cref="ToolSlot"/>).
 /// </summary>
-internal sealed class FrameExportController(MainWindowViewModel owner, IExportBar bar) : BatchBarJob(bar)
+internal sealed class FrameExportController(IExportHost owner, IExportBar bar, IProjectServices app) : BatchBarJob(bar, app)
 {
     private static readonly BatchBarTexts Texts = new("frame", "saved", "Exporting frames", "Exporting frames failed",
         "Exporting frames finished with errors", "Frames exported", "picture");

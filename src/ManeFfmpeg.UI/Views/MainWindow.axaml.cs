@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -44,7 +43,7 @@ public partial class MainWindow : Window, IMainWindowView
     private GridLength _expandedLeftWidth = new(300);
     private NativeMenuItem? _compactMenuItem;
 
-    public MainWindow() : this(new MainWindowViewModel())
+    public MainWindow() : this(new MainWindowViewModel(AppServices.Instance))
     {
     }
 
@@ -813,6 +812,10 @@ public partial class MainWindow : Window, IMainWindowView
     public Task<AudioConversionOptions?> AskAudioConversionAsync(ConvertAudioViewModel dialog) => new ConvertAudioWindow(dialog).ShowAsync(this);
 
     public Task<FrameExportOptions?> AskFrameExportAsync(ExportFramesViewModel dialog) => new ExportFramesWindow(dialog).ShowAsync(this);
+
+    public void OpenNewWindow() => WindowManager.Instance.OpenNew(this);
+
+    public Task OpenProjectAsync(string path) => WindowManager.Instance.OpenProjectAsync(path, this);
 
     public void ShowPresets(PresetKind kind) => new PresetsWindow(kind).ShowModal(this);
 

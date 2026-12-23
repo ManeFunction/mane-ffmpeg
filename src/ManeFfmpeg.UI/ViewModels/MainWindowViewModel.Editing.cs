@@ -215,7 +215,7 @@ public sealed partial class MainWindowViewModel
     private bool _volumeDragging;
 
     /// <summary>The volume slider is being dragged: only the mix changes, so the preview applies it in place.</summary>
-    internal bool IsVolumeDragging => _volumeDragging;
+    public bool IsVolumeDragging => _volumeDragging;
 
     /// <summary>
     /// The selected clips' volume in percent (0–200), V1 or A2; the first selected clip's when they differ. With a whole
@@ -355,7 +355,7 @@ public sealed partial class MainWindowViewModel
         nameof(SelectionDetails), nameof(ClipIn), nameof(ClipOut), nameof(AudioOffsetText), nameof(AudioOffsetHint),
     ];
 
-    internal void OnSelectionChanged()
+    public void OnSelectionChanged()
     {
         foreach (var name in SelectionProperties)
             OnPropertyChanged(name);
@@ -363,7 +363,7 @@ public sealed partial class MainWindowViewModel
     }
 
     /// <summary>Where cuts may land in a source: on frames, and in points on keyframes while snapping to them.</summary>
-    internal CutGrid? GridOf(string sourceId) =>
+    public CutGrid? GridOf(string sourceId) =>
         State.Source(sourceId) is { } source && _catalog.Info(sourceId) is { } info
             ? CutGrid.For(info, SnapToKeyframes ? _catalog.Keyframes(source)?.Times : null)
             : null;

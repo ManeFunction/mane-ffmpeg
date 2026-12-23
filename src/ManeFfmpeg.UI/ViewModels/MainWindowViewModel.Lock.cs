@@ -66,7 +66,7 @@ public sealed partial class MainWindowViewModel
     /// <summary>
     /// Says why an edit was refused when the timeline is locked; true when it may go ahead.
     /// </summary>
-    internal bool EnsureEditable()
+    public bool EnsureEditable()
     {
         if (!IsTimelineLocked)
             return true;

@@ -12,8 +12,8 @@ namespace ManeFfmpeg.UI.ViewModels;
 /// <summary>One project's export: preset, output file, the ffmpeg command preview and the running export.</summary>
 public sealed partial class ExportViewModel : ViewModelBase, IExportBar, IDisposable
 {
-    private readonly MainWindowViewModel _owner;
-    private readonly AppServices _app = AppServices.Instance;
+    private readonly IExportHost _owner;
+    private readonly IProjectServices _app;
 
     private readonly DispatcherTimer _planTimer;
     private ExportSession? _session;
@@ -130,17 +130,18 @@ public sealed partial class ExportViewModel : ViewModelBase, IExportBar, IDispos
     public string OutputExtensionHint => SelectedPreset is { Extension.Length: > 0 } p ? $".{p.Extension}"
         : IsAudioMode ? "by audio codec" : "same as source";
 
-    public ExportViewModel(MainWindowViewModel owner)
+    public ExportViewModel(IExportHost owner, IProjectServices app)
     {
         _owner = owner;
-        _video = new PresetExportJob(owner, this, PresetKind.Video);
-        _audio = new PresetExportJob(owner, this, PresetKind.Audio);
+        _app = app;
+        _video = new PresetExportJob(owner, this, app, PresetKind.Video);
+        _audio = new PresetExportJob(owner, this, app, PresetKind.Audio);
         _jobs = new()
         {
             [ExportButtonMode.Video] = _video,
             [ExportButtonMode.Audio] = _audio,
-            [ExportButtonMode.Convert] = new AudioConversionController(owner, this),
-            [ExportButtonMode.Frames] = new FrameExportController(owner, this),
+            [ExportButtonMode.Convert] = new AudioConversionController(owner, this, app),
+            [ExportButtonMode.Frames] = new FrameExportController(owner, this, app),
         };
         _planTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(400), DispatcherPriority.Background, OnPlanTimer);
         ReloadPresets();
@@ -150,7 +151,7 @@ public sealed partial class ExportViewModel : ViewModelBase, IExportBar, IDispos
         owner.Catalog.Changed += _ => InvalidatePlanPreview();
         owner.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(MainWindowViewModel.FilePath))
+            if (e.PropertyName == nameof(IExportHost.FilePath))
                 OnPropertyChanged(nameof(OutputDisplay));
         };
     }
@@ -305,7 +306,7 @@ public sealed partial class ExportViewModel : ViewModelBase, IExportBar, IDispos
         return _app.Presets.Find(snapshot.Id);
     }
 
-    internal void ApplyExportSettings(ExportSettings settings, Preset? preset)
+    public void ApplyExportSettings(ExportSettings settings, Preset? preset)
     {
         var output = settings.OutputPath is { } path && Path.IsPathFullyQualified(path) ? path : null;
         // The menu shows audio presets: the project's video choice waits for the switch back to video.

@@ -1,4 +1,3 @@
-using System.Collections.Immutable;
 using System.Collections.ObjectModel;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -20,6 +19,9 @@ public interface IMainWindowView
     Task<IReadOnlyList<string>> PickAudioAsync();
     Task<string?> PickProjectToOpenAsync();
     Task<string?> PickProjectSavePathAsync(string suggestedName);
+    void OpenNewWindow();
+    /// <summary>Opens a project in this window while it's empty, else in another one.</summary>
+    Task OpenProjectAsync(string path);
     Task<string?> PickOutputPathAsync(string suggestedPath);
     Task<string?> PickFileAsync(string title);
     Task<int> AskAsync(string title, string message, params string[] buttons);
@@ -35,15 +37,17 @@ public interface IMainWindowView
 }
 
 /// <summary>One open project: its edit history, sources and clip inspector, with the preview and export as children.</summary>
-public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable, IAudioDragHost
+public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable, IAudioDragHost, IExportHost, IPreviewHost
 {
-    private readonly AppServices _app = AppServices.Instance;
-    private readonly SourceCatalog _catalog = new(AppServices.Instance);
+    private readonly IProjectServices _app;
+    private readonly SourceCatalog _catalog;
     private ProjectState _savedState = ProjectState.Empty;
     private ExportSettings _savedExport = new();
 
-    public MainWindowViewModel()
+    public MainWindowViewModel(IProjectServices app)
     {
+        _app = app;
+        _catalog = new SourceCatalog(app);
         History = new UndoStack<ProjectState>(ProjectState.Empty);
         History.Changed += OnHistoryChanged;
         _catalog.Changed += OnSourceAnalyzed;
@@ -52,8 +56,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable, IA
         ToolSlot.Changed += OnToolSlotChanged;
         Sources.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasNoSources));
         AudioFiles.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasNoAudioFiles));
-        Export = new ExportViewModel(this);
-        Preview = new PreviewViewModel(this);
+        Export = new ExportViewModel(this, app);
+        Preview = new PreviewViewModel(this, app);
         AudioDrag = new AudioDragGesture(this);
     }
 
@@ -156,7 +160,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable, IA
     public void CommitTimeline(Func<Timeline, Timeline> edit) => Commit(State with { Timeline = edit(State.Timeline) });
 
     /// <summary>Commits, re-fitting the zoom if the whole timeline was visible before (so appended clips show up).</summary>
-    internal void CommitKeepingFit(ProjectState next)
+    public void CommitKeepingFit(ProjectState next)
     {
         var wasFit = Timeline.Zoom <= 0 || State.Timeline.Duration.TotalSeconds * Timeline.Zoom <= Timeline.ViewportWidth + 1;
         Commit(next);
@@ -183,7 +187,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable, IA
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    internal void RefreshDirty()
+    public void RefreshDirty()
     {
         OnPropertyChanged(nameof(IsDirty));
         OnPropertyChanged(nameof(Title));
@@ -468,14 +472,14 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable, IA
     }
 
     [RelayCommand]
-    private void NewWindow() => WindowManager.Instance.OpenNew(WindowManager.Instance.Windows.FirstOrDefault(w => w.ViewModel == this));
+    private void NewWindow() => View?.OpenNewWindow();
 
     [RelayCommand]
     private async Task Open()
     {
         if (View?.PickProjectToOpenAsync() is not { } pick || await pick is not { } path)
             return;
-        await WindowManager.Instance.OpenProjectAsync(path, WindowManager.Instance.Windows.FirstOrDefault(w => w.ViewModel == this));
+        await View.OpenProjectAsync(path);
     }
 
     [RelayCommand]

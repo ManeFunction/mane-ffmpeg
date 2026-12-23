@@ -8,7 +8,7 @@ using ManeFfmpeg.Core.Platforms;
 namespace ManeFfmpeg.UI.Services;
 
 /// <summary>App-wide state shared by every window: settings, presets, located tools and media caches.</summary>
-public sealed class AppServices : IMediaAnalyzers
+public sealed class AppServices : IProjectServices
 {
     private ProbeService? _probes;
 

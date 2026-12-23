@@ -12,7 +12,7 @@ public sealed partial class MainWindowViewModel
     private bool _audioTabForConvert;
 
     /// <summary>Convert audio works on the Audio tab, so the Files panel stays there while it's the export button's mode.</summary>
-    internal void OnConvertModeChanged(bool on)
+    public void OnConvertModeChanged(bool on)
     {
         if (on)
         {

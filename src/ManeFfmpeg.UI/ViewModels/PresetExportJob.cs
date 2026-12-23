@@ -10,10 +10,8 @@ namespace ManeFfmpeg.UI.ViewModels;
 /// Export video and Extract audio, the export button's blue and green modes: the timeline goes through a preset of
 /// <paramref name="kind"/> into one file.
 /// </summary>
-internal sealed class PresetExportJob(MainWindowViewModel owner, IExportBar bar, PresetKind kind) : IExportBarJob
+internal sealed class PresetExportJob(IExportHost owner, IExportBar bar, IProjectServices app, PresetKind kind) : IExportBarJob
 {
-    private readonly AppServices _app = AppServices.Instance;
-
     /// <summary>The running export's latest progress, or what it's doing before ffmpeg starts.</summary>
     private ExportProgress? _progress;
     private string? _preparing;
@@ -88,14 +86,14 @@ internal sealed class PresetExportJob(MainWindowViewModel owner, IExportBar bar,
                 case ExportOutcome.Succeeded:
                     saved = output;
                     bar.ShowResult($"✓ {result.Message} in {ExportText.Duration(result.Elapsed)}", failed: false);
-                    await _app.NotifyAsync(audio ? "Audio extracted" : "Export finished", $"{Path.GetFileName(output)} is ready ({ExportText.Duration(result.Elapsed)}).");
+                    await app.NotifyAsync(audio ? "Audio extracted" : "Export finished", $"{Path.GetFileName(output)} is ready ({ExportText.Duration(result.Elapsed)}).");
                     break;
                 case ExportOutcome.Cancelled:
                     bar.ShowResult($"{what} cancelled.", failed: false);
                     break;
                 default:
                     bar.ShowResult($"{what} failed: {result.Message}", failed: true, result.Log);
-                    await _app.NotifyAsync($"{what} failed", $"{Path.GetFileName(output)}: {result.Message}");
+                    await app.NotifyAsync($"{what} failed", $"{Path.GetFileName(output)}: {result.Message}");
                     break;
             }
         }

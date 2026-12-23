@@ -59,9 +59,9 @@ internal sealed record BatchBarTexts(string Noun, string Done, string Activity, 
     string OutputNoun);
 
 /// <summary>A job that runs one ffmpeg per item (<see cref="BatchJob"/>) and reports it in the export bar.</summary>
-internal abstract class BatchBarJob(IExportBar bar) : IExportBarJob
+internal abstract class BatchBarJob(IExportBar bar, IProjectServices app) : IExportBarJob
 {
-    protected readonly AppServices App = AppServices.Instance;
+    protected IProjectServices App { get; } = app;
     protected IExportBar Bar { get; } = bar;
 
     public abstract string OutputDisplay { get; }

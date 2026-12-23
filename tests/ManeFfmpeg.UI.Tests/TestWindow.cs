@@ -1,6 +1,5 @@
 using ManeFfmpeg.Core.Ffmpeg;
 using ManeFfmpeg.Core.Model;
-using ManeFfmpeg.Core.Persistence;
 using ManeFfmpeg.UI.ViewModels;
 
 namespace ManeFfmpeg.UI.Tests;
@@ -25,6 +24,16 @@ internal sealed class TestWindow : IMainWindowView
     public Task<IReadOnlyList<string>> PickAudioAsync() => Task.FromResult(Media);
     public Task<string?> PickProjectToOpenAsync() => Task.FromResult(ProjectToOpen);
     public Task<string?> PickProjectSavePathAsync(string suggestedName) => Task.FromResult(SavePath);
+    public void OpenNewWindow() { }
+
+    public List<string> Opened { get; } = [];
+
+    public Task OpenProjectAsync(string path)
+    {
+        Opened.Add(path);
+        return Task.CompletedTask;
+    }
+
     public Task<string?> PickOutputPathAsync(string suggestedPath) => Task.FromResult(Output);
     public Task<string?> PickFileAsync(string title) => Task.FromResult<string?>(null);
 

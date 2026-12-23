@@ -87,7 +87,7 @@ public sealed partial class MainWindowViewModel
     }
 
     /// <summary>The export button switched to or from Export frames: the marks show or hide.</summary>
-    internal void OnFramesModeChanged()
+    public void OnFramesModeChanged()
     {
         OnPropertyChanged(nameof(IsFramesMode));
         OnFrameMarksChanged();

@@ -22,7 +22,7 @@ public sealed class WindowManager
 
     public MainWindow OpenNew(MainWindow? cascadeFrom = null)
     {
-        var window = new MainWindow(new MainWindowViewModel());
+        var window = new MainWindow(new MainWindowViewModel(AppServices.Instance));
         if (cascadeFrom is not null)
         {
             window.WindowStartupLocation = WindowStartupLocation.Manual;

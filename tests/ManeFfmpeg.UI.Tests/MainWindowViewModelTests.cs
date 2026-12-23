@@ -10,7 +10,7 @@ public sealed class MainWindowViewModelTests : IDisposable
     private readonly TestWindow _window = new();
     private readonly MainWindowViewModel _project;
 
-    public MainWindowViewModelTests() => _project = new MainWindowViewModel { View = _window };
+    public MainWindowViewModelTests() => _project = new MainWindowViewModel(new TestServices(_dir)) { View = _window };
 
     public void Dispose()
     {
