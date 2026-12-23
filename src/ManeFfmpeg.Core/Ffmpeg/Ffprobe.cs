@@ -1,5 +1,8 @@
+using System.Buffers.Binary;
 using System.Collections.Immutable;
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using CliWrap;
 using CliWrap.Buffered;
@@ -22,7 +25,78 @@ public sealed class Ffprobe(FfmpegTools tools)
             .ExecuteBufferedAsync(ct);
         if (result.ExitCode != 0)
             throw new FfprobeException(FirstLine(result.StandardError) ?? $"ffprobe exited with code {result.ExitCode}");
-        return Parse(result.StandardOutput) with { Stamp = stamp };
+        var info = Parse(result.StandardOutput) with { Stamp = stamp };
+        return info.Video is { Codec: "hevc" } video
+            ? info with { Video = video with { DecoderSetup = await HevcSetupAsync(path, video.Index, ct) } }
+            : info;
+    }
+
+    /// <summary>Asked separately: the option that prints it also prints every attachment of the file.</summary>
+    private async Task<string?> HevcSetupAsync(string path, int stream, CancellationToken ct)
+    {
+        var result = await Cli.Wrap(tools.Ffprobe)
+            .WithArguments(["-v", "error", "-print_format", "json", "-select_streams", stream.ToString(CultureInfo.InvariantCulture),
+                "-show_entries", "stream=extradata", "-show_data", path])
+            .WithValidation(CommandResultValidation.None)
+            .ExecuteBufferedAsync(ct);
+        if (result.ExitCode != 0)
+            return null;
+        using var doc = JsonDocument.Parse(result.StandardOutput);
+        return doc.RootElement.TryGetProperty("streams", out var streams) && streams.GetArrayLength() > 0
+            && Str(streams[0], "extradata") is { } dump
+            ? HevcSetup(ParseHexDump(dump))
+            : null;
+    }
+
+    /// <summary>ffprobe's "00000000: 0161 0000 …  .a.." lines as bytes.</summary>
+    internal static byte[] ParseHexDump(string dump)
+    {
+        var hex = new StringBuilder();
+        foreach (var line in dump.Split('\n'))
+            if (line.IndexOf(": ", StringComparison.Ordinal) is > 0 and var colon)
+                hex.Append(line.AsSpan(colon + 2, Math.Min(40, line.Length - colon - 2)).ToString().Replace(" ", ""));
+        try
+        {
+            return Convert.FromHexString(hex.ToString());
+        }
+        catch (FormatException)
+        {
+            return [];
+        }
+    }
+
+    /// <summary>
+    /// A hash of the video, sequence and picture parameter sets in an "hvcC" header (ISO/IEC 14496-15), or null when it
+    /// isn't one (MPEG-TS keeps them in the stream). The header's SEI messages don't count: x265 writes its settings
+    /// there, and files that differ only in quality join fine.
+    /// </summary>
+    internal static string? HevcSetup(ReadOnlySpan<byte> header)
+    {
+        const int Arrays = 22;
+        if (header.Length <= Arrays || header[0] != 1)
+            return null;
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var at = Arrays + 1;
+        for (var array = 0; array < header[Arrays]; array++)
+        {
+            if (at + 3 > header.Length)
+                return null;
+            var parameterSets = (header[at] & 0x3F) is >= 32 and <= 34;
+            var units = BinaryPrimitives.ReadUInt16BigEndian(header[(at + 1)..]);
+            at += 3;
+            for (var unit = 0; unit < units; unit++)
+            {
+                if (at + 2 > header.Length)
+                    return null;
+                var length = 2 + BinaryPrimitives.ReadUInt16BigEndian(header[at..]);
+                if (at + length > header.Length)
+                    return null;
+                if (parameterSets)
+                    hash.AppendData(header.Slice(at, length));
+                at += length;
+            }
+        }
+        return Convert.ToHexString(hash.GetHashAndReset());
     }
 
     /// <summary>Parses ffprobe's JSON output (separate for unit tests).</summary>

@@ -100,6 +100,30 @@ public class ExportIntegrationTests(FfmpegFixture media) : IClassFixture<FfmpegF
         Assert.Equal(640, info.Video!.Width);
     }
 
+    /// <summary>
+    /// HEVC decoded with another clip's parameter sets is garbage or nothing at all; x265 also writes its settings into
+    /// the header, so files that differ only in quality must still count as the same.
+    /// </summary>
+    [FfmpegFact]
+    public async Task Stream_copy_joins_hevc_only_with_the_same_settings()
+    {
+        async Task<string> MakeAsync(string name, string preset, string crf)
+        {
+            var path = Path.Combine(media.Directory, name);
+            await Cli.Wrap(FfmpegFixture.Tools!.Ffmpeg).WithArguments(["-nostdin", "-loglevel", "error", "-y", "-i", media.NoAudio, "-t", "3",
+                "-c:v", "libx265", "-preset", preset, "-crf", crf, "-x265-params", "log-level=error", path]).ExecuteAsync();
+            return path;
+        }
+        var fast = await MakeAsync("hevc-fast.mp4", "ultrafast", "35");
+        var better = await MakeAsync("hevc-better.mp4", "ultrafast", "25");
+        var slow = await MakeAsync("hevc-slow.mp4", "medium", "35");
+
+        await ExportAsync(Preset.PlaneCopy, "mp4", [("a", fast), ("b", better)], C("a", 0, 3), C("b", 0, 3));
+        var refused = await Assert.ThrowsAsync<ExportPlanException>(() =>
+            ExportAsync(Preset.PlaneCopy, "mp4", [("a", fast), ("b", slow)], C("a", 0, 3), C("b", 0, 3)));
+        Assert.Contains("HEVC settings", refused.Message);
+    }
+
     [FfmpegFact]
     public async Task Extract_audio_copies_one_clip_into_its_codecs_file_type()
     {

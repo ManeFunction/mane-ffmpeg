@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   everything you keep there, if that folder had any `install.sh` in it.
 - Windows: updating and uninstalling leave your own files in the app's folder alone (an `ffmpeg.exe` you put there, for
   example). Before, they were deleted together with the old version. This works for updates from this version on.
+- Stream copy refuses to join clips that play back broken or wrong together: HEVC encoded with other settings, another
+  rotation or pixel shape. Before, it only compared the codec, size and colors.
 
 ## [3.2.2] - 2026-12-21
 

@@ -106,6 +106,30 @@ public class ExportPlannerTests
         Assert.Contains("Keyframes", Refusal(Job(Preset.PlaneCopy, media, C("a", 1, 3)) with { Keyframes = new Dictionary<string, KeyframeIndex>() }));
     }
 
+    [Fact]
+    public void Stream_copy_joins_only_videos_that_decode_alike()
+    {
+        var media = Media(10);
+        void Try(VideoStreamInfo other, string? refused)
+        {
+            var job = Job(Preset.PlaneCopy, new Dictionary<string, MediaInfo> { ["a"] = media, ["b"] = media with { Video = other } }, C("a", 1, 3), C("b", 1, 3));
+            if (refused is null)
+                Assert.Equal(ExportMode.StreamCopy, ExportPlanner.Plan(job).Mode);
+            else
+                Assert.Contains(refused, Assert.Throws<ExportPlanException>(() => ExportPlanner.Plan(job)).Message);
+        }
+
+        var video = media.Video!;
+        Try(video with { SampleAspectRatio = new Rational(4, 4) }, null);
+        Try(video with { SampleAspectRatio = new Rational(64, 45) }, "pixel shape");
+        Try(video with { Rotation = 90 }, "rotated by 90° instead of 0°");
+        Try(video with { PixelFormat = "yuv420p10le" }, "yuv420p10le colors");
+        Try(video with { DecoderSetup = "x" }, null);
+        media = media with { Video = video with { Rotation = -90, DecoderSetup = "x" } };
+        Try(video with { Rotation = 270, DecoderSetup = "x" }, null);
+        Try(video with { Rotation = -90, DecoderSetup = "y" }, "HEVC settings");
+    }
+
     [Theory]
     [InlineData("whole", ExportMode.AudioCopy)]
     // Audio 200 ms early: still all read from the file, so it's copied.

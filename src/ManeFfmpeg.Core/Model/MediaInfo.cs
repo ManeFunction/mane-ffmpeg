@@ -62,6 +62,12 @@ public sealed record VideoStreamInfo
     /// <summary>Display rotation in degrees (from the display matrix), e.g. 90 for portrait phone video.</summary>
     public int Rotation { get; init; }
 
+    /// <summary>
+    /// A hash of the decoder setup an HEVC file keeps in its header (its parameter sets), else null. Joined without
+    /// re-encoding, all clips are decoded with the first one's, so they must match; other codecs carry theirs along.
+    /// </summary>
+    public string? DecoderSetup { get; init; }
+
     private bool Rotated => Math.Abs(Rotation) % 180 == 90;
 
     /// <summary>The decoded frame's size once rotated upright, as filters see it (no square-pixel correction).</summary>

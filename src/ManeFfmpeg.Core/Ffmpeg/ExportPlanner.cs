@@ -288,13 +288,10 @@ public static partial class ExportPlanner
         var first = ctx.Items[0];
         foreach (var item in ctx.Items.Skip(1))
         {
-            var v = item.Video;
-            if (v.Codec != first.Video.Codec || v.Width != first.Video.Width || v.Height != first.Video.Height
-                || v.PixelFormat != first.Video.PixelFormat || v.Index != first.Video.Index)
+            if (CopyMismatch(item.Video, first.Video) is { } mismatch)
                 throw new ExportPlanException(
                     $"Stream copy can only join videos with the same format, but \"{item.Source.DisplayName}\" " +
-                    $"({v.Codec} {v.Width}×{v.Height}) differs from \"{first.Source.DisplayName}\" " +
-                    $"({first.Video.Codec} {first.Video.Width}×{first.Video.Height}). Use an encoding preset.");
+                    $"differs from \"{first.Source.DisplayName}\" ({mismatch}). Use an encoding preset.");
         }
 
         // Effective in points: the keyframe at or before each in point.
@@ -682,6 +679,27 @@ public static partial class ExportPlanner
             return ctx.Args.OutputTokens;
         notes.Add($"Audio is re-encoded with \"{ctx.Job.Preset.AudioFallbackArguments}\" because {reason} (stream copy isn't possible).");
         return ctx.Args.WithAudioCodecReplaced(ctx.Fallback);
+    }
+
+    /// <summary>What keeps <paramref name="video"/> from joining <paramref name="first"/> without re-encoding, or null.</summary>
+    private static string? CopyMismatch(VideoStreamInfo video, VideoStreamInfo first)
+    {
+        static string Format(VideoStreamInfo v) => $"{v.Codec} {v.Width}×{v.Height}";
+        // Rotation as a turn: -90 and 270 are the same one.
+        static int Turn(VideoStreamInfo v) => (v.Rotation % 360 + 360) % 360;
+        if (Format(video) != Format(first))
+            return $"{Format(video)} instead of {Format(first)}";
+        if (video.PixelFormat != first.PixelFormat)
+            return $"{video.PixelFormat} colors instead of {first.PixelFormat}";
+        if (Turn(video) != Turn(first))
+            return $"rotated by {Turn(video)}° instead of {Turn(first)}°";
+        if (!video.SampleAspectRatio.Equivalent(first.SampleAspectRatio))
+            return "another pixel shape";
+        if (video.Index != first.Index)
+            return "another order of streams";
+        if (video.DecoderSetup is { } setup && first.DecoderSetup is { } firstSetup && setup != firstSetup)
+            return "encoded with other HEVC settings";
+        return null;
     }
 
     /// <summary>Filters that make every clip match the first one, or "" when they already match.</summary>
