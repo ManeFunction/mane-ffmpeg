@@ -136,6 +136,26 @@ public class WindowsPlatformRuleTests
     }
 
     [Fact]
+    public void The_package_marker_lists_the_packages_files()
+    {
+        var dir = Directory.CreateTempSubdirectory("mane-ffmpeg-marker").FullName;
+        try
+        {
+            string[] usual = ["ManeFfmpeg.exe", "libmpv-2.dll", "THIRD-PARTY-NOTICES.txt", ".mane-ffmpeg-package"];
+            Assert.Equal(usual, WindowsPlatform.PackageEntries(dir));
+            var marker = Path.Combine(dir, WindowsPlatform.PackageMarker);
+            File.WriteAllText(marker, "");
+            Assert.Equal(usual, WindowsPlatform.PackageEntries(dir));
+            File.WriteAllText(marker, "ManeFfmpeg.exe\r\n\n..\nC:\\Windows\nlib\n");
+            Assert.Equal(["ManeFfmpeg.exe", "lib"], WindowsPlatform.PackageEntries(dir));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
     public void The_update_script_is_PowerShell_with_a_byte_order_mark()
     {
         var dir = Directory.CreateTempSubdirectory("mane-ffmpeg-ps1").FullName;
@@ -197,7 +217,7 @@ public class WindowsPlatformTests
     private void WriteBothVersions()
     {
         WriteFile(Path.Combine(Installed, "ManeFfmpeg.exe"), "old");
-        WriteFile(Path.Combine(Installed, WindowsPlatform.PackageMarker), "");
+        WriteFile(Path.Combine(Installed, WindowsPlatform.PackageMarker), "ManeFfmpeg.exe\r\nremoved.dll\r\nlib\r\nzz-locked.dll\r\n.mane-ffmpeg-package\r\n");
         WriteFile(Path.Combine(Installed, "removed.dll"), "old");
         WriteFile(Path.Combine(Installed, "lib", "old.dll"), "old");
         WriteFile(Path.Combine(Installed, "zz-locked.dll"), "old");
@@ -208,9 +228,7 @@ public class WindowsPlatformTests
     [WindowsFact]
     public async Task The_update_script_replaces_the_app_folder()
     {
-        WriteFile(Path.Combine(Installed, "ManeFfmpeg.exe"), "old");
-        WriteFile(Path.Combine(Installed, "removed.dll"), "old");
-        WriteFile(Path.Combine(Staged, "ManeFfmpeg.exe"), "new");
+        WriteBothVersions();
 
         var log = await RunUpdateAsync();
 
@@ -219,6 +237,54 @@ public class WindowsPlatformTests
         Assert.False(File.Exists(Path.Combine(Installed, "removed.dll")));
         Assert.Equal(["Mane FFmpeg"], Directory.GetFileSystemEntries(Path.Combine(_dir, "apps")).Select(Path.GetFileName));
         Assert.False(Directory.Exists(Path.Combine(_dir, "work")));
+    }
+
+    /// <summary>What the user keeps in the app's folder, whichever way the folder is replaced.</summary>
+    [WindowsTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_update_script_keeps_the_users_own_files(bool folderIsHeld)
+    {
+        WriteBothVersions();
+        WriteFile(Path.Combine(Installed, "ffmpeg.exe"), "mine");
+        WriteFile(Path.Combine(Installed, "projects", "trip.mfvp"), "mine");
+        WriteFile(Path.Combine(Installed, "clash.txt"), "mine");
+        WriteFile(Path.Combine(Staged, "clash.txt"), "new");
+
+        var log = await RunUpdateAsync(workingDirectory: folderIsHeld ? Installed : null);
+
+        Assert.Contains("Installed.", log);
+        Assert.Equal("new", File.ReadAllText(Path.Combine(Installed, "ManeFfmpeg.exe")));
+        Assert.False(File.Exists(Path.Combine(Installed, "removed.dll")));
+        Assert.Equal("mine", File.ReadAllText(Path.Combine(Installed, "ffmpeg.exe")));
+        Assert.Equal("mine", File.ReadAllText(Path.Combine(Installed, "projects", "trip.mfvp")));
+        Assert.Equal("new", File.ReadAllText(Path.Combine(Installed, "clash.txt")));
+        var kept = Assert.Single(AppsEntries(), name => name != "Mane FFmpeg");
+        Assert.StartsWith("Mane FFmpeg - your files", kept);
+        Assert.Equal("mine", File.ReadAllText(Path.Combine(_dir, "apps", kept, "clash.txt")));
+    }
+
+    [WindowsFact]
+    public async Task The_uninstall_script_keeps_the_users_own_files()
+    {
+        WriteBothVersions();
+        WriteFile(Path.Combine(Installed, "ffmpeg.exe"), "mine");
+        var log = Path.Combine(_dir, "uninstall.log");
+        async Task RunAsync()
+        {
+            var script = Windows.WriteUninstallScript(Path.Combine(_dir, "script"), new UninstallPlan(Windows.UninstallApp(Installed), [], [], log));
+            var start = WindowsPlatform.DetachedScriptStart(script);
+            await Cli.Wrap(start.FileName).WithArguments(start.ArgumentList).WithWorkingDirectory(start.WorkingDirectory)
+                .WithValidation(CommandResultValidation.None).ExecuteBufferedAsync();
+        }
+
+        await RunAsync();
+        Assert.Equal(["ffmpeg.exe"], Directory.GetFileSystemEntries(Installed).Select(Path.GetFileName));
+
+        File.Delete(Path.Combine(Installed, "ffmpeg.exe"));
+        await RunAsync();
+        Assert.Empty(AppsEntries());
+        Assert.Contains("Uninstalled.", File.ReadAllText(log));
     }
 
     /// <summary>

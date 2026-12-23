@@ -45,14 +45,28 @@ public sealed partial class WindowsPlatform : IUninstallSupport
         Registry.CurrentUser.DeleteSubKeyTree($@"{Classes}\{Extension}", throwOnMissingSubKey: false);
     }
 
-    public AppFiles UninstallApp(string installed) => new(installed);
+    public AppFiles UninstallApp(string installed) => new(installed, PackageEntries(installed));
+
+    /// <summary>PowerShell: deletes <c>$app</c>, or only its own entries and then the folder when nothing else is in it.</summary>
+    private static string RemoveApp(AppFiles app) => app.Entries is not { } entries
+        ? "Remove-WithRetry $app"
+        : $$"""
+            foreach ($name in @({{string.Join(", ", entries.Select(PowerShellQuote))}})) { Remove-WithRetry (Join-Path $app $name) }
+            if (Test-Path -LiteralPath $app) {
+              if (@(Get-ChildItem -LiteralPath $app -Force).Count -eq 0) { Remove-WithRetry $app }
+              else { Log "Kept $app, which holds other files." }
+            }
+            """;
 
     public string WriteUninstallScript(string directory, UninstallPlan plan)
     {
         Directory.CreateDirectory(directory);
         var removes = string.Join("\r\n", plan.Remove.Select(path => $"Remove-WithRetry {PowerShellQuote(path)}"));
         var app = plan.App is { } installed
-            ? $"Remove-WithRetry {PowerShellQuote(Path.GetFullPath(installed.Folder).TrimEnd('\\', '/'))}"
+            ? $"""
+                $app = {PowerShellQuote(Path.GetFullPath(installed.Folder).TrimEnd('\\', '/'))}
+                {RemoveApp(installed)}
+                """
             : "Log \"This copy doesn't run from a release package; its files stay.\"";
         var script = Path.Combine(directory, "mane-ffmpeg-uninstall.ps1");
         WriteAfterQuitScript(script, new AfterQuitScript(

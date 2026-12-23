@@ -73,9 +73,6 @@ rm -f "$DIR"/*.pdb
 
 fetch_libmpv "$RID" "$DIR"
 
-# The app updates itself only in a folder carrying this marker (WindowsPlatform.PackageMarker).
-: > "$DIR/.mane-ffmpeg-package"
-
 cat > "$DIR/THIRD-PARTY-NOTICES.txt" <<'NOTICES'
 Mane FFmpeg for Windows includes libmpv-2.dll, a build of mpv (https://mpv.io) with FFmpeg (https://ffmpeg.org)
 and other libraries, made by https://github.com/zhongfly/mpv-winbuild in its LGPL configuration.
@@ -85,10 +82,15 @@ mpv and FFmpeg are free software under the GNU Lesser General Public License, ve
 https://github.com/mpv-player/mpv and https://git.ffmpeg.org/ffmpeg.git, and the build scripts with the exact
 versions used at https://github.com/zhongfly/mpv-winbuild.
 
-You can replace libmpv-2.dll with another libmpv build, or point Settings > libmpv path at one.
+You can use another libmpv build: point Settings > libmpv path at it. Replacing libmpv-2.dll here works too, but the
+next update puts the bundled one back.
 
 Mane FFmpeg runs the ffmpeg you install yourself; it doesn't include ffmpeg.exe.
 NOTICES
+
+# The app updates itself only in a folder carrying this marker (WindowsPlatform.PackageMarker). It lists what the package
+# holds, itself included, so an update or uninstall leaves everything else in the folder alone.
+(cd "$DIR" && ls -A > .mane-ffmpeg-package)
 
 (cd "$OUT" && "$SEVENZIP" a -tzip -bso0 -bsp0 "mane-ffmpeg-$VERSION-$RID.zip" "Mane FFmpeg")
 echo "Built: $OUT/mane-ffmpeg-$VERSION-$RID.zip"

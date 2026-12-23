@@ -21,6 +21,16 @@ public sealed class UnixFactAttribute : FactAttribute
 }
 
 /// <summary>Skips the test outside Windows.</summary>
+public sealed class WindowsTheoryAttribute : TheoryAttribute
+{
+    public WindowsTheoryAttribute()
+    {
+        if (!OperatingSystem.IsWindows())
+            Skip = "Windows only";
+    }
+}
+
+/// <summary>Skips the test outside Windows.</summary>
 public sealed class WindowsFactAttribute : FactAttribute
 {
     public WindowsFactAttribute()

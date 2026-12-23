@@ -1,4 +1,5 @@
-"""Checks a Windows release zip: the app, the bundled libmpv and the package marker are inside, built for the RID's CPU.
+"""Checks a Windows release zip: the app, the bundled libmpv and the package marker are inside, built for the RID's CPU,
+and the marker lists exactly what the package holds (an update or uninstall treats anything else as the user's).
 
 Usage: python check_windows_zip.py <zip> <win-x64|win-arm64>
 """
@@ -29,6 +30,11 @@ def main() -> int:
         missing = [name for name in REQUIRED if FOLDER + name not in names]
         if missing:
             print(f"{path} is missing {', '.join(missing)} (has {sorted(names)})")
+            return 1
+        entries = {name[len(FOLDER):].split("/")[0] for name in names if name.startswith(FOLDER) and name != FOLDER}
+        listed = set(archive.read(FOLDER + ".mane-ffmpeg-package").decode("utf-8").split("\n")) - {""}
+        if listed != entries:
+            print(f"The package marker lists {sorted(listed)}, but the package holds {sorted(entries)}")
             return 1
         for name in ("ManeFfmpeg.exe", "libmpv-2.dll"):
             with archive.open(FOLDER + name) as file:

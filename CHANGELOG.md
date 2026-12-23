@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   one's place only when it's completely done.
 - Linux: uninstalling deletes only the app's own files. Before, it could delete the whole folder around `app/` with
   everything you keep there, if that folder had any `install.sh` in it.
+- Windows: updating and uninstalling leave your own files in the app's folder alone (an `ffmpeg.exe` you put there, for
+  example). Before, they were deleted together with the old version. This works for updates from this version on.
 
 ## [3.2.2] - 2026-12-21
 

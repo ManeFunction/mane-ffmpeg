@@ -200,7 +200,8 @@ public class UninstallPlanTests
             Assert.Contains("\r\n", text);
             Assert.Contains("foreach ($id in @(11, 22))", text);
             Assert.Contains("Remove-WithRetry '" + Path.Combine(dir, "it''s config") + "'", text);
-            Assert.Contains($"Remove-WithRetry '{app}'", text);
+            Assert.Contains($"$app = '{app}'", text);
+            Assert.Contains("Remove-WithRetry $app", text);
             Assert.Contains("not uninstalling.", text);
             Assert.Contains("Remove-Item -LiteralPath $PSCommandPath", text);
         }
