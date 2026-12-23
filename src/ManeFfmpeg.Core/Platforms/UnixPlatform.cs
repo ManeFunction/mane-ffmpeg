@@ -231,7 +231,7 @@ public abstract partial class UnixPlatform : IPlatform, IUninstallSupport
             ? """
                 rm -rf "$backup"
                 mv "$installed" "$backup" || { echo "Couldn't move the old version aside."; return 1; }
-                if ! "$staged/install.sh"; then
+                if ! "$staged/install.sh" --update; then
                   echo "install.sh failed; restoring the old version."
                   rm -rf "$installed"
                   mv "$backup" "$installed"

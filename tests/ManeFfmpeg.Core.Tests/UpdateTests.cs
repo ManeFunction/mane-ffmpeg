@@ -150,7 +150,8 @@ public class ApplyUpdateScriptTests
         WriteFile(Path.Combine(Installed, "ManeFfmpeg"), "old");
         WriteFile(Path.Combine(Staged, "app", "ManeFfmpeg"), "new");
         var install = Path.Combine(Staged, "install.sh");
-        WriteFile(install, $"#!/bin/sh\ncp -R \"$(dirname \"$0\")/app\" '{Path.Combine(_dir, "opt")}/'\n");
+        // The file type stays off when the user turned it off: install.sh has to know it's an update.
+        WriteFile(install, $"#!/bin/sh\n[ \"$1\" = --update ] || exit 1\ncp -R \"$(dirname \"$0\")/app\" '{Path.Combine(_dir, "opt")}/'\n");
         File.SetUnixFileMode(install, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
 
         var log = await RunAsync(runInstaller: true);

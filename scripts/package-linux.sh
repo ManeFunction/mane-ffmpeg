@@ -45,6 +45,7 @@ MIME
 cat > "$DIR/install.sh" <<'INSTALL'
 #!/usr/bin/env bash
 # Installs for the current user: ~/.local/opt/mane-ffmpeg plus menu entry, icon and .mfvp file type.
+# With --update (the app updates itself), the .mfvp file type stays off if the user turned it off in Settings.
 set -euo pipefail
 SRC="$(cd "$(dirname "$0")" && pwd)"
 DEST="$HOME/.local/opt/mane-ffmpeg"
@@ -57,7 +58,9 @@ cp -R "$SRC/app" "$DEST/"
 exec_dir="$(printf '%s' "$DEST" | sed -e 's/["`$\\]/\\&/g' -e 's/\\/\\\\/g' -e 's/%/%%/g' | sed -e 's/[\\&|]/\\&/g')"
 sed "s|@APPDIR@|$exec_dir|g" "$SRC/mane-ffmpeg.desktop" > "$DATA/applications/mane-ffmpeg.desktop"
 cp "$SRC/mane-ffmpeg.png" "$DATA/icons/hicolor/512x512/apps/mane-ffmpeg.png"
-cp "$SRC/mane-ffmpeg-mime.xml" "$DATA/mime/packages/"
+if [ "${1:-}" != --update ] || [ -e "$DATA/mime/packages/mane-ffmpeg-mime.xml" ]; then
+  cp "$SRC/mane-ffmpeg-mime.xml" "$DATA/mime/packages/"
+fi
 ln -sf "$DEST/app/ManeFfmpeg" "$HOME/.local/bin/mane-ffmpeg"
 command -v update-mime-database >/dev/null && update-mime-database "$DATA/mime" || true
 command -v update-desktop-database >/dev/null && update-desktop-database "$DATA/applications" || true
