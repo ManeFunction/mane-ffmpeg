@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices;
-using System.Text;
 using CliWrap;
 using ManeFfmpeg.Core.Ffmpeg;
 using ManeFfmpeg.Core.Mpv;
@@ -93,16 +92,13 @@ public sealed class ClipDetector(int sampleRate, int channels)
 public sealed class ClippingScanner(FfmpegTools tools)
 {
     /// <param name="progress">The fraction of the timeline scanned so far, reported a few times a second.</param>
-    /// <exception cref="InvalidOperationException">ffmpeg failed; the message holds its error output.</exception>
+    /// <exception cref="ToolException">ffmpeg failed; the message holds its error output.</exception>
     public async Task<ClippingReport> ScanAsync(AudioScanPlan plan, IProgress<double>? progress, CancellationToken ct)
     {
         var detector = new ClipDetector(plan.SampleRate, plan.Channels);
-        var errors = new StringBuilder();
         var frameBytes = plan.Channels * sizeof(float);
         var total = Math.Max(plan.Duration.TotalSeconds, 1e-3);
-        var result = await Cli.Wrap(tools.Ffmpeg)
-            .WithArguments(plan.Arguments)
-            .WithStandardOutputPipe(PipeTarget.Create(async (output, token) =>
+        await ToolRun.ReadAsync(tools.Ffmpeg, plan.Arguments, PipeTarget.Create(async (output, token) =>
             {
                 var buffer = new byte[frameBytes * 16384];
                 var carry = 0;
@@ -121,12 +117,7 @@ public sealed class ClippingScanner(FfmpegTools tools)
                         progress.Report(Math.Min(1, reported.TotalSeconds / total));
                     }
                 }
-            }))
-            .WithStandardErrorPipe(PipeTarget.ToStringBuilder(errors))
-            .WithValidation(CommandResultValidation.None)
-            .ExecuteAsync(ct);
-        if (result.ExitCode != 0)
-            throw new InvalidOperationException(errors.Length > 0 ? errors.ToString().Trim() : $"ffmpeg exited with code {result.ExitCode}.");
+            }), ct);
         return detector.Finish();
     }
 }

@@ -5,12 +5,11 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using CliWrap;
-using CliWrap.Buffered;
 using ManeFfmpeg.Core.Model;
 
 namespace ManeFfmpeg.Core.Ffmpeg;
 
-public sealed class FfprobeException(string message) : Exception(message);
+public sealed class FfprobeException(string message) : ToolException(message);
 
 /// <summary>Reads stream and format information with ffprobe.</summary>
 public sealed class Ffprobe(FfmpegTools tools)
@@ -19,13 +18,15 @@ public sealed class Ffprobe(FfmpegTools tools)
     {
         // Stamped before probing: a file changing meanwhile gets probed again next time.
         var stamp = FileStamp.Of(path);
-        var result = await Cli.Wrap(tools.Ffprobe)
-            .WithArguments(["-v", "error", "-print_format", "json", "-show_format", "-show_streams", path])
-            .WithValidation(CommandResultValidation.None)
-            .ExecuteBufferedAsync(ct);
-        if (result.ExitCode != 0)
-            throw new FfprobeException(FirstLine(result.StandardError) ?? $"ffprobe exited with code {result.ExitCode}");
-        var info = Parse(result.StandardOutput) with { Stamp = stamp };
+        MediaInfo info;
+        try
+        {
+            info = Parse(await JsonAsync(["-show_format", "-show_streams", path], ct)) with { Stamp = stamp };
+        }
+        catch (ToolException ex) when (ex is not FfprobeException)
+        {
+            throw new FfprobeException(FirstLine(ex.Message) ?? ex.Message);
+        }
         return info.Video is { Codec: "hevc" } video
             ? info with { Video = video with { DecoderSetup = await HevcSetupAsync(path, video.Index, ct) } }
             : info;
@@ -34,18 +35,28 @@ public sealed class Ffprobe(FfmpegTools tools)
     /// <summary>Asked separately: the option that prints it also prints every attachment of the file.</summary>
     private async Task<string?> HevcSetupAsync(string path, int stream, CancellationToken ct)
     {
-        var result = await Cli.Wrap(tools.Ffprobe)
-            .WithArguments(["-v", "error", "-print_format", "json", "-select_streams", stream.ToString(CultureInfo.InvariantCulture),
-                "-show_entries", "stream=extradata", "-show_data", path])
-            .WithValidation(CommandResultValidation.None)
-            .ExecuteBufferedAsync(ct);
-        if (result.ExitCode != 0)
+        string json;
+        try
+        {
+            json = await JsonAsync(["-select_streams", stream.ToString(CultureInfo.InvariantCulture),
+                "-show_entries", "stream=extradata", "-show_data", path], ct);
+        }
+        catch (ToolException)
+        {
             return null;
-        using var doc = JsonDocument.Parse(result.StandardOutput);
+        }
+        using var doc = JsonDocument.Parse(json);
         return doc.RootElement.TryGetProperty("streams", out var streams) && streams.GetArrayLength() > 0
             && Str(streams[0], "extradata") is { } dump
             ? HevcSetup(ParseHexDump(dump))
             : null;
+    }
+
+    private async Task<string> JsonAsync(string[] arguments, CancellationToken ct)
+    {
+        var json = new StringBuilder();
+        await ToolRun.ReadAsync(tools.Ffprobe, ["-v", "error", "-print_format", "json", .. arguments], PipeTarget.ToStringBuilder(json), ct);
+        return json.ToString();
     }
 
     /// <summary>ffprobe's "00000000: 0161 0000 …  .a.." lines as bytes.</summary>

@@ -200,27 +200,18 @@ public sealed class AudioBreakDetector
 /// </summary>
 public sealed class AudioBreakService(FfmpegTools tools)
 {
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, AudioBreakReport> _cache = new();
+    private readonly FileCache<AudioBreakReport> _cache = new();
 
     /// <summary>The stream's scan, if it was scanned already.</summary>
     public AudioBreakReport? TryGet(string path, MediaInfo media, AudioStreamInfo stream) =>
-        _cache.TryGetValue(Key(path, media, stream), out var report) ? report : null;
+        _cache.TryGet(FileCache<AudioBreakReport>.Key(path, media, stream.Index));
 
     /// <summary>The stream's scan: the kept one, or a new one (<paramref name="progress"/> reports only a new one).</summary>
-    /// <exception cref="InvalidOperationException">ffprobe failed; the message holds its error output.</exception>
-    public async Task<AudioBreakReport> GetAsync(string path, MediaInfo media, AudioStreamInfo stream,
-        IProgress<double>? progress, CancellationToken ct)
-    {
-        var key = Key(path, media, stream);
-        if (_cache.TryGetValue(key, out var kept))
-            return kept;
-        var report = await new AudioBreakScanner(tools).ScanAsync(path, media, stream, progress, ct);
-        _cache[key] = report;
-        return report;
-    }
-
-    // A file replaced in place gets a new stamp when probed again, so it is scanned again.
-    private static string Key(string path, MediaInfo media, AudioStreamInfo stream) => $"{path}\n{media.Stamp}\n{stream.Index}";
+    /// <exception cref="ToolException">ffprobe failed; the message holds its error output.</exception>
+    public Task<AudioBreakReport> GetAsync(string path, MediaInfo media, AudioStreamInfo stream,
+        IProgress<double>? progress, CancellationToken ct) =>
+        _cache.GetAsync(FileCache<AudioBreakReport>.Key(path, media, stream.Index),
+            () => new AudioBreakScanner(tools).ScanAsync(path, media, stream, progress, ct), ct);
 }
 
 /// <summary>
@@ -230,7 +221,7 @@ public sealed class AudioBreakService(FfmpegTools tools)
 public sealed class AudioBreakScanner(FfmpegTools tools)
 {
     /// <param name="progress">The fraction of the file read so far.</param>
-    /// <exception cref="InvalidOperationException">ffprobe failed; the message holds its error output.</exception>
+    /// <exception cref="ToolException">ffprobe failed; the message holds its error output.</exception>
     public async Task<AudioBreakReport> ScanAsync(string path, MediaInfo media, AudioStreamInfo stream,
         IProgress<double>? progress, CancellationToken ct)
     {
@@ -238,11 +229,10 @@ public sealed class AudioBreakScanner(FfmpegTools tools)
         var total = Math.Max(media.Duration.TotalSeconds, 1e-3);
         var start = media.StartTime.TotalSeconds;
         var reported = 0.0;
-        var errors = new System.Text.StringBuilder();
-        var result = await Cli.Wrap(tools.Ffprobe)
-            .WithArguments(["-v", "error", "-select_streams", stream.Index.ToString(CultureInfo.InvariantCulture),
-                "-show_entries", "packet=pts_time,data_hash", "-show_data_hash", "MD5", "-of", "csv=p=0", path])
-            .WithStandardOutputPipe(PipeTarget.ToDelegate(line =>
+        await ToolRun.ReadAsync(tools.Ffprobe,
+            ["-v", "error", "-select_streams", stream.Index.ToString(CultureInfo.InvariantCulture),
+                "-show_entries", "packet=pts_time,data_hash", "-show_data_hash", "MD5", "-of", "csv=p=0", path],
+            PipeTarget.ToDelegate(line =>
             {
                 // "pts_time,MD5:hex"; "N/A" for packets without a timestamp.
                 var parts = line.Split(',');
@@ -258,12 +248,7 @@ public sealed class AudioBreakScanner(FfmpegTools tools)
                     reported = pts - start;
                     progress.Report(Math.Clamp(reported / total, 0, 1));
                 }
-            }))
-            .WithStandardErrorPipe(PipeTarget.ToStringBuilder(errors))
-            .WithValidation(CommandResultValidation.None)
-            .ExecuteAsync(ct);
-        if (result.ExitCode != 0)
-            throw new InvalidOperationException(errors.Length > 0 ? errors.ToString().Trim() : $"ffprobe exited with code {result.ExitCode}.");
+            }), ct);
         var report = detector.Finish(media.StartTime);
         if (report.Replays.Count == 0 || media.Video is null)
             return report;

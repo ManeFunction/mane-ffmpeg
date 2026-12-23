@@ -128,7 +128,7 @@ public class ExportIntegrationTests(FfmpegFixture media) : IClassFixture<FfmpegF
         var path = Path.Combine(media.Directory, "comes-later.mp4");
         var info = await media.ProbeAsync(media.Sync30);
         var keyframes = new KeyframeService(FfmpegFixture.Tools!);
-        var error = await Assert.ThrowsAsync<FfprobeException>(() => keyframes.GetAsync(path, info));
+        var error = await Assert.ThrowsAsync<ToolException>(() => keyframes.GetAsync(path, info));
         Assert.Contains("comes-later.mp4", error.Message);
         Assert.Null(keyframes.TryGet(path, info));
         File.Copy(media.Sync30, path);

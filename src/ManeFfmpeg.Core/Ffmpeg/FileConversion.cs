@@ -89,7 +89,7 @@ public static class FileConversion
             catch (OperationCanceledException)
             {
             }
-            catch (Exception ex) when (ex is ExportPlanException or FfprobeException)
+            catch (Exception ex) when (ex is ExportPlanException or ToolException)
             {
                 failures.Add($"{Path.GetFileName(file)}: {ex.Message}");
             }

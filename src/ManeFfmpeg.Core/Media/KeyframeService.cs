@@ -1,6 +1,4 @@
-using System.Collections.Concurrent;
 using System.Globalization;
-using System.Text;
 using CliWrap;
 using ManeFfmpeg.Core.Ffmpeg;
 using ManeFfmpeg.Core.Model;
@@ -16,35 +14,26 @@ public sealed record KeyframeIndex(IReadOnlyList<TimeSpan> Times, TimeSpan Reord
 /// <summary>Keyframe (seek point) times of a file's video stream, from ffprobe packet flags. Cached per file version.</summary>
 public sealed class KeyframeService(FfmpegTools tools)
 {
-    private readonly ConcurrentDictionary<string, Lazy<Task<KeyframeIndex>>> _cache = new();
+    private readonly FileCache<KeyframeIndex> _cache = new();
 
     /// <summary>The keyframes of <paramref name="path"/> as probed in <paramref name="media"/>, if already scanned.</summary>
-    public KeyframeIndex? TryGet(string path, MediaInfo media) =>
-        _cache.TryGetValue(Key(path, media), out var lazy) && lazy.Value.IsCompletedSuccessfully ? lazy.Value.Result : null;
+    public KeyframeIndex? TryGet(string path, MediaInfo media) => _cache.TryGet(Key(path, media));
 
     /// <summary>The file's keyframes, scanned once; a scan that failed is tried again the next time.</summary>
-    /// <exception cref="FfprobeException">ffprobe couldn't read the file.</exception>
-    public Task<KeyframeIndex> GetAsync(string path, MediaInfo media)
-    {
-        var key = Key(path, media);
-        if (_cache.TryGetValue(key, out var kept) && (kept.Value.IsFaulted || kept.Value.IsCanceled))
-            _cache.TryRemove(new(key, kept));
-        return _cache.GetOrAdd(key, _ => new Lazy<Task<KeyframeIndex>>(() => ScanAsync(path, media))).Value;
-    }
+    /// <exception cref="ToolException">ffprobe couldn't read the file.</exception>
+    public Task<KeyframeIndex> GetAsync(string path, MediaInfo media) => _cache.GetAsync(Key(path, media), () => ScanAsync(path, media));
 
-    // A file replaced in place gets a new stamp when probed again, so it is scanned again.
-    private static string Key(string path, MediaInfo media) => $"{path}\n{media.Stamp}";
+    private static string Key(string path, MediaInfo media) => FileCache<KeyframeIndex>.Key(path, media, media.Video?.Index ?? -1);
 
     private async Task<KeyframeIndex> ScanAsync(string path, MediaInfo media)
     {
         var video = media.Video ?? throw new InvalidOperationException("No video stream.");
         var result = new List<TimeSpan>();
         TimeSpan? delay = null;
-        var errors = new StringBuilder();
-        var run = await Cli.Wrap(tools.Ffprobe)
-            .WithArguments(["-v", "error", "-select_streams", video.Index.ToString(CultureInfo.InvariantCulture),
-                "-show_entries", "packet=pts_time,dts_time,flags", "-of", "csv=p=0", path])
-            .WithStandardOutputPipe(PipeTarget.ToDelegate(line =>
+        try
+        {
+            await ToolRun.ReadAsync(tools.Ffprobe, ["-v", "error", "-select_streams", video.Index.ToString(CultureInfo.InvariantCulture),
+                "-show_entries", "packet=pts_time,dts_time,flags", "-of", "csv=p=0", path], PipeTarget.ToDelegate(line =>
             {
                 // "pts_time,dts_time,flags"
                 var parts = line.Split(',');
@@ -64,13 +53,12 @@ public sealed class KeyframeService(FfmpegTools tools)
                     if (d >= TimeSpan.Zero && (delay is null || d < delay))
                         delay = d;
                 }
-            }))
-            .WithStandardErrorPipe(PipeTarget.ToStringBuilder(errors))
-            .WithValidation(CommandResultValidation.None)
-            .ExecuteAsync();
-        if (run.ExitCode != 0)
-            throw new FfprobeException($"Can't read the keyframes of {Path.GetFileName(path)}: " +
-                (errors.Length > 0 ? errors.ToString().Trim() : $"ffprobe exited with code {run.ExitCode}."));
+            }));
+        }
+        catch (ToolException ex)
+        {
+            throw new ToolException($"Can't read the keyframes of {Path.GetFileName(path)}: {ex.Message}");
+        }
         result.Sort();
         if (result.Count == 0)
             result.Add(TimeSpan.Zero);

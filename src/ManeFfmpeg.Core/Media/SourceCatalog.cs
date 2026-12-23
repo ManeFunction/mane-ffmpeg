@@ -1,4 +1,5 @@
 using ManeFfmpeg.Core.Model;
+using ManeFfmpeg.Core.Persistence;
 
 namespace ManeFfmpeg.Core.Media;
 
@@ -195,23 +196,24 @@ public sealed class SourceCatalog(IMediaAnalyzers analyzers)
     {
         if (entry.Info is not { } info)
             return;
-        try
+        var tasks = new List<Task>();
+        if (info.Audio(entry.Source.AudioStreamIndex) is { } audio && analyzers.Waveforms is { } waveforms)
+            tasks.Add(waveforms.GetAsync(entry.Source.Path, info, audio.Index));
+        if (_wantKeyframes && entry.Kind.HasKeyframes() && analyzers.Keyframes is { } keyframes)
+            tasks.Add(keyframes.GetAsync(entry.Source.Path, info));
+        foreach (var task in tasks)
         {
-            var tasks = new List<Task>();
-            if (info.Audio(entry.Source.AudioStreamIndex) is { } audio && analyzers.Waveforms is { } waveforms)
-                tasks.Add(waveforms.GetAsync(entry.Source.Path, info, audio.Index));
-            if (_wantKeyframes && entry.Kind.HasKeyframes() && analyzers.Keyframes is { } keyframes)
-                tasks.Add(keyframes.GetAsync(entry.Source.Path, info));
-            foreach (var task in tasks)
+            try
             {
                 await task;
-                if (IsCurrent(entry, generation))
-                    Changed?.Invoke(entry.Source.Id);
             }
-        }
-        catch (Exception)
-        {
-            // Waveforms and keyframes are optional helpers.
+            catch (Exception ex)
+            {
+                // Waveforms and keyframes are optional helpers.
+                AppLog.Write($"{entry.Source.Path}: {ex.Message}");
+            }
+            if (IsCurrent(entry, generation))
+                Changed?.Invoke(entry.Source.Id);
         }
     }
 

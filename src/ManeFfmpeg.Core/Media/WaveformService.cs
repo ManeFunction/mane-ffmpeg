@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using CliWrap;
@@ -44,39 +43,34 @@ public sealed class WaveformService(FfmpegTools tools)
     private const int SamplesPerBucket = SampleRate / Waveform.BucketsPerSecond;
     private static readonly byte[] Magic = "MFWF2"u8.ToArray();
 
-    private readonly ConcurrentDictionary<string, Lazy<Task<Waveform?>>> _cache = new();
+    private readonly FileCache<Waveform> _cache = new();
 
     public Waveform? TryGet(string path, MediaInfo media, int audioStreamIndex) =>
-        _cache.TryGetValue(Key(path, media, audioStreamIndex), out var lazy) && lazy.Value.IsCompletedSuccessfully ? lazy.Value.Result : null;
+        _cache.TryGet(FileCache<Waveform>.Key(path, media, audioStreamIndex));
 
     /// <summary>The waveform was asked for and is still being read or built.</summary>
     public bool IsLoading(string path, MediaInfo media, int audioStreamIndex) =>
-        _cache.TryGetValue(Key(path, media, audioStreamIndex), out var lazy) && !lazy.Value.IsCompleted;
+        _cache.IsLoading(FileCache<Waveform>.Key(path, media, audioStreamIndex));
 
     /// <summary>
     /// The waveform of stream <paramref name="audioStreamIndex"/> (absolute index) of <paramref name="path"/> as probed
-    /// in <paramref name="media"/>, or null if it has none.
+    /// in <paramref name="media"/>.
     /// </summary>
-    public Task<Waveform?> GetAsync(string path, MediaInfo media, int audioStreamIndex)
-    {
-        var lazy = _cache.GetOrAdd(Key(path, media, audioStreamIndex), _ => new Lazy<Task<Waveform?>>(() => LoadOrBuildAsync(path, audioStreamIndex)));
-        return lazy.Value;
-    }
+    /// <exception cref="ToolException">ffmpeg couldn't decode the stream.</exception>
+    public Task<Waveform> GetAsync(string path, MediaInfo media, int audioStreamIndex) =>
+        _cache.GetAsync(FileCache<Waveform>.Key(path, media, audioStreamIndex), () => LoadOrBuildAsync(path, audioStreamIndex));
 
-    // A file replaced in place gets a new stamp when probed again, so its waveform is read again.
-    private static string Key(string path, MediaInfo media, int stream) => $"{path}\n{media.Stamp}\n{stream}";
-
-    private async Task<Waveform?> LoadOrBuildAsync(string path, int stream)
+    private async Task<Waveform> LoadOrBuildAsync(string path, int stream)
     {
         var cacheFile = CacheFile(path, stream);
         if (cacheFile is not null && TryReadCache(cacheFile) is { } cached)
             return cached;
 
         var peaks = new List<byte>();
-        var result = await Cli.Wrap(tools.Ffmpeg)
-            .WithArguments([.. FfmpegTools.Quiet, "-i", path, "-map", $"0:{stream}",
-                "-af", $"aresample={SampleRate}:async=1:first_pts=0", "-ac", "1", "-f", "s16le", "-acodec", "pcm_s16le", "pipe:1"])
-            .WithStandardOutputPipe(PipeTarget.Create(async (output, ct) =>
+        await ToolRun.ReadAsync(tools.Ffmpeg,
+            [.. FfmpegTools.Quiet, "-i", path, "-map", $"0:{stream}",
+                "-af", $"aresample={SampleRate}:async=1:first_pts=0", "-ac", "1", "-f", "s16le", "-acodec", "pcm_s16le", "pipe:1"],
+            PipeTarget.Create(async (output, ct) =>
             {
                 var buffer = new byte[SamplesPerBucket * 2 * 256];
                 var carry = 0;
@@ -92,11 +86,7 @@ public sealed class WaveformService(FfmpegTools tools)
                 }
                 if (carry >= 2)
                     peaks.Add(Peak(buffer.AsSpan(0, carry & ~1)));
-            }))
-            .WithValidation(CommandResultValidation.None)
-            .ExecuteAsync();
-        if (result.ExitCode != 0 && peaks.Count == 0)
-            return null;
+            }));
 
         var waveform = new Waveform([.. peaks]);
         if (cacheFile is not null)

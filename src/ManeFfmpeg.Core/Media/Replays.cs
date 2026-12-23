@@ -144,7 +144,7 @@ public sealed class VideoReplayScanner(FfmpegTools tools)
     /// <summary>How much picture before and after the audio replay is decoded.</summary>
     public static readonly TimeSpan Margin = TimeSpan.FromSeconds(2);
 
-    /// <exception cref="InvalidOperationException">ffmpeg failed; the message holds its error output.</exception>
+    /// <exception cref="ToolException">ffmpeg failed; the message holds its error output.</exception>
     public async Task<ReplayEvent> FindAsync(string path, MediaInfo media, AudioReplay replay, CancellationToken ct)
     {
         if (media.Video is not { } video)
@@ -155,33 +155,24 @@ public sealed class VideoReplayScanner(FfmpegTools tools)
         var length = replay.End + Margin - from;
         var pixels = new MemoryStream();
         var times = new List<TimeSpan>();
-        var errors = new System.Text.StringBuilder();
-        var result = await Cli.Wrap(tools.Ffmpeg)
-            .WithArguments(["-hide_banner", "-nostdin", "-nostats", "-v", "info",
+        await ToolRun.ReadAsync(tools.Ffmpeg,
+            ["-hide_banner", "-nostdin", "-nostats", "-v", "info",
                 "-ss", TimeFormat.Seconds(from), "-i", path, "-t", TimeFormat.Seconds(length),
                 "-map", $"0:{video.Index}", "-an", "-sn", "-dn",
                 "-vf", $"scale={Width}:{Height}:flags=area,format=gray,showinfo", "-fps_mode", "passthrough",
-                "-f", "rawvideo", "pipe:1"])
-            .WithStandardOutputPipe(PipeTarget.ToStream(pixels))
-            .WithStandardErrorPipe(PipeTarget.ToDelegate(line =>
+                "-f", "rawvideo", "pipe:1"],
+            PipeTarget.ToStream(pixels), ct, line =>
             {
                 // showinfo: "... n:  12 pts: 6144 pts_time:0.4 ..." (times from the seek point)
                 var at = line.IndexOf(" pts_time:", StringComparison.Ordinal);
                 if (at < 0)
-                {
-                    if (line.Contains("rror", StringComparison.Ordinal))
-                        errors.AppendLine(line);
-                    return;
-                }
+                    return line.Contains("rror", StringComparison.Ordinal);
                 var text = line[(at + 10)..].TrimStart();
                 var end = text.IndexOf(' ');
                 if (double.TryParse(end < 0 ? text : text[..end], NumberStyles.Float, CultureInfo.InvariantCulture, out var t))
                     times.Add(from + TimeFormat.FromSeconds(t));
-            }))
-            .WithValidation(CommandResultValidation.None)
-            .ExecuteAsync(ct);
-        if (result.ExitCode != 0)
-            throw new InvalidOperationException(errors.Length > 0 ? errors.ToString().Trim() : $"ffmpeg exited with code {result.ExitCode}.");
+                return false;
+            });
 
         var bytes = pixels.ToArray();
         var size = Width * Height;

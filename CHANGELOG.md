@@ -48,6 +48,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   works when the home folder has a space in its path.
 - Updating on Linux no longer turns the `.mfvp` file type back on after you turned it off. This works from the update after
   this one.
+- A waveform that couldn't be read is tried again when the video is opened again. Before, it stayed empty or cut off, even
+  after a restart.
 
 ## [3.2.2] - 2026-12-21
 

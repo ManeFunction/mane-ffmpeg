@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using ManeFfmpeg.Core.Ffmpeg;
 using ManeFfmpeg.Core.Media;
 using ManeFfmpeg.Core.Model;
@@ -11,7 +10,7 @@ namespace ManeFfmpeg.UI.Services;
 /// <summary>App-wide state shared by every window: settings, presets, located tools and media caches.</summary>
 public sealed class AppServices : IMediaAnalyzers
 {
-    private readonly ConcurrentDictionary<string, (long Size, DateTime Write, Task<MediaInfo> Task)> _probes = new();
+    private ProbeService? _probes;
 
     public static AppServices Instance { get; } = new();
 
@@ -56,7 +55,7 @@ public sealed class AppServices : IMediaAnalyzers
             Keyframes = tools is null ? null : new KeyframeService(tools);
             Waveforms = tools is null ? null : new WaveformService(tools);
             AudioBreaks = tools is null ? null : new AudioBreakService(tools);
-            _probes.Clear();
+            _probes = tools is null ? null : new ProbeService(tools);
         }
         _toolsLocated.TrySetResult();
         ToolsChanged?.Invoke(this, EventArgs.Empty);
@@ -71,19 +70,6 @@ public sealed class AppServices : IMediaAnalyzers
 
     public void LoadMpv() => MpvLibrary.TryLoad(Settings.Current.LibMpvPath);
 
-    /// <summary>Probes a file once per (size, modification time).</summary>
-    public Task<MediaInfo> ProbeAsync(string path)
-    {
-        if (Tools is null)
-            return Task.FromException<MediaInfo>(new FfprobeException(ToolsError ?? "ffprobe isn't available."));
-        var info = new FileInfo(path);
-        if (!info.Exists)
-            return Task.FromException<MediaInfo>(new FileNotFoundException("File not found.", path));
-        if (_probes.TryGetValue(path, out var entry) && entry.Size == info.Length && entry.Write == info.LastWriteTimeUtc
-            && !entry.Task.IsFaulted)
-            return entry.Task;
-        var task = new Ffprobe(Tools).ProbeAsync(path);
-        _probes[path] = (info.Length, info.LastWriteTimeUtc, task);
-        return task;
-    }
+    public Task<MediaInfo> ProbeAsync(string path) => _probes?.GetAsync(path)
+        ?? Task.FromException<MediaInfo>(new FfprobeException(ToolsError ?? "ffprobe isn't available."));
 }
