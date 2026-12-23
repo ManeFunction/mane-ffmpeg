@@ -1,5 +1,6 @@
 using System.Reflection;
 using CommunityToolkit.Mvvm.Input;
+using ManeFfmpeg.Core.Ffmpeg;
 
 namespace ManeFfmpeg.UI.ViewModels;
 
@@ -71,5 +72,27 @@ public sealed partial class MainWindowViewModel
             return true;
         StatusMessage = ToolSlot.Current!.LockedMessage;
         return false;
+    }
+
+    /// <summary>
+    /// The tools for a job started from the Tools menu, or null when there's nothing to start: its button cancels it while
+    /// it runs, another job may be running, and ffmpeg may be missing (both are said).
+    /// </summary>
+    private async Task<FfmpegTools?> ToolsForAsync(ToolKind kind)
+    {
+        if (ToolSlot.IsRunning(kind))
+        {
+            ToolSlot.Cancel();
+            return null;
+        }
+        if (ToolSlot.Current is { } busy)
+        {
+            StatusMessage = busy.BusyMessage;
+            return null;
+        }
+        await _app.ToolsLocated;
+        if (_app.Tools is null)
+            StatusMessage = _app.ToolsError;
+        return _app.Tools;
     }
 }

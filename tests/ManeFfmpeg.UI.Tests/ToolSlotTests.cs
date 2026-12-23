@@ -79,4 +79,44 @@ public class ToolSlotTests
         tool.Progress = progress;
         Assert.Equal(expected, tool.PercentText);
     }
+
+    [Fact]
+    public async Task A_run_returns_its_result_and_frees_the_slot()
+    {
+        var slot = new ToolSlot();
+        var said = new List<string>();
+        var result = await slot.RunAsync(ToolKind.ClippingCheck, "Check", "Checking…", said.Add, tool =>
+        {
+            Assert.True(slot.IsRunning(ToolKind.ClippingCheck));
+            return Task.FromResult("done");
+        });
+        Assert.Equal("done", result);
+        Assert.False(slot.IsBusy);
+        Assert.Equal(["Checking…"], said);
+    }
+
+    [Fact]
+    public async Task A_run_says_why_it_gave_no_result()
+    {
+        var slot = new ToolSlot();
+        var said = new List<string>();
+        Task<string?> Run(Func<RunningTool, Task<string>> work) => slot.RunAsync(ToolKind.ClippingCheck, "Check", "Checking…", said.Add, work);
+
+        Assert.Null(await Run(_ => throw new InvalidOperationException("no such file\ndetails")));
+        Assert.Equal("Check failed: no such file", said[^1]);
+
+        Assert.Null(await Run(async tool =>
+        {
+            slot.Cancel();
+            await Task.Delay(Timeout.Infinite, tool.Token);
+            return "";
+        }));
+        Assert.Equal("Check cancelled.", said[^1]);
+        Assert.False(slot.IsBusy);
+
+        using var other = slot.TryStart(ToolKind.ConvertAudio);
+        Assert.Null(await Run(_ => Task.FromResult("done")));
+        Assert.Equal(other!.BusyMessage, said[^1]);
+        Assert.True(slot.IsRunning(ToolKind.ConvertAudio));
+    }
 }

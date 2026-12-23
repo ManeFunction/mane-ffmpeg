@@ -1,4 +1,3 @@
-using System.Globalization;
 using CommunityToolkit.Mvvm.Input;
 using ManeFfmpeg.Core.Editing;
 using ManeFfmpeg.Core.Media;
@@ -32,22 +31,8 @@ public sealed partial class MainWindowViewModel
     [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task RepairDesync()
     {
-        if (IsRepairingDesync)
-        {
-            ToolSlot.Cancel();
+        if (await ToolsForAsync(ToolKind.DesyncRepair) is null)
             return;
-        }
-        if (ToolSlot.Current is { } busy)
-        {
-            StatusMessage = busy.BusyMessage;
-            return;
-        }
-        await _app.ToolsLocated;
-        if (_app.Tools is null)
-        {
-            StatusMessage = _app.ToolsError;
-            return;
-        }
         var sources = State.Timeline.Clips.Where(c => c.ReplacedAudio is null).Select(c => c.SourceId).Distinct()
             .Select(id => State.Source(id)).OfType<SourceMedia>()
             .Select(s => (Source: s, Info: _catalog.Info(s.Id), Stream: _catalog.Audio(s)))
@@ -59,43 +44,26 @@ public sealed partial class MainWindowViewModel
             return;
         }
 
-        // Another tool may have started while the tools were located.
-        var tool = ToolSlot.TryStart(ToolKind.DesyncRepair);
-        if (tool is null)
-        {
-            StatusMessage = ToolSlot.Current!.BusyMessage;
-            return;
-        }
-        StatusMessage = "Checking the audio timestamps… The timeline is read-only until it finishes.";
-        var reports = new Dictionary<string, AudioBreakReport>();
-        try
-        {
-            for (var i = 0; i < sources.Count; i++)
+        var reports = await ToolSlot.RunAsync(ToolKind.DesyncRepair, "De-sync repair",
+            "Checking the audio timestamps… The timeline is read-only until it finishes.", message => StatusMessage = message,
+            async tool =>
             {
-                var source = sources[i].Source;
-                var done = i;
-                var progress = new Progress<double>(p => tool.Progress = (done + p) / sources.Count);
-                var report = await _catalog.AudioBreaksAsync(source, progress, tool.Token);
-                reports[source.Id] = report;
-                // Cuts follow keyframe snapping like any split, so the keyframes must be known first.
-                if (SnapToKeyframes && report.Count > 0)
-                    await _catalog.KeyframesAsync(source).WaitAsync(tool.Token);
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            StatusMessage = "De-sync repair cancelled.";
+                var found = new Dictionary<string, AudioBreakReport>();
+                for (var i = 0; i < sources.Count; i++)
+                {
+                    var source = sources[i].Source;
+                    var done = i;
+                    var progress = new Progress<double>(p => tool.Progress = (done + p) / sources.Count);
+                    var report = await _catalog.AudioBreaksAsync(source, progress, tool.Token);
+                    found[source.Id] = report;
+                    // Cuts follow keyframe snapping like any split, so the keyframes must be known first.
+                    if (SnapToKeyframes && report.Count > 0)
+                        await _catalog.KeyframesAsync(source).WaitAsync(tool.Token);
+                }
+                return found;
+            });
+        if (reports is null)
             return;
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
-        {
-            StatusMessage = "De-sync repair failed: " + ex.Message.Split('\n')[0];
-            return;
-        }
-        finally
-        {
-            tool.Dispose();
-        }
 
         // The project may have changed while scanning; the repair works on it as it is now.
         var (timeline, fixes) = DesyncRepair.Apply(State.Timeline, reports.GetValueOrDefault, GridOf);

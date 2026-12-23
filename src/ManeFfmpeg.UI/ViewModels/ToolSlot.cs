@@ -1,9 +1,10 @@
+using System.ComponentModel;
+
 namespace ManeFfmpeg.UI.ViewModels;
 
 /// <summary>
 /// The one long job that may work on a project at a time (the clipping check, the de-sync repair, Convert audio, Export
-/// frames). The
-/// project is read-only while one runs; a second can't start until the first one ends.
+/// frames). The project is read-only while one runs; a second can't start until the first one ends.
 /// </summary>
 public sealed class ToolSlot
 {
@@ -28,6 +29,39 @@ public sealed class ToolSlot
         Current = new RunningTool(this, kind);
         Changed?.Invoke();
         return Current;
+    }
+
+    /// <summary>
+    /// Runs <paramref name="work"/> as the job and frees the slot when it ends. Returns its result, or null when it couldn't
+    /// start, was cancelled or failed.
+    /// </summary>
+    /// <param name="name">What it's called in the messages ("Clipping check").</param>
+    /// <param name="started">The message while it runs.</param>
+    /// <param name="say">Shows a message to the user.</param>
+    public async Task<T?> RunAsync<T>(ToolKind kind, string name, string started, Action<string> say, Func<RunningTool, Task<T>> work)
+        where T : class
+    {
+        using var tool = TryStart(kind);
+        if (tool is null)
+        {
+            say(Current!.BusyMessage);
+            return null;
+        }
+        say(started);
+        try
+        {
+            return await work(tool);
+        }
+        catch (OperationCanceledException)
+        {
+            say($"{name} cancelled.");
+        }
+        // Win32Exception: ffmpeg is gone or can't be started.
+        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
+        {
+            say($"{name} failed: {ex.Message.Split('\n')[0]}");
+        }
+        return null;
     }
 
     /// <summary>Asks the running job, if any, to stop.</summary>

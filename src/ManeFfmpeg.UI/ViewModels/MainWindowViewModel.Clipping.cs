@@ -1,5 +1,4 @@
 using System.Globalization;
-using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ManeFfmpeg.Core.Ffmpeg;
 using ManeFfmpeg.Core.Media;
@@ -55,29 +54,15 @@ public sealed partial class MainWindowViewModel
     [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task ScanClipping()
     {
-        if (IsScanningClipping)
-        {
-            ToolSlot.Cancel();
-            return;
-        }
-        if (HasClipMarks)
+        if (HasClipMarks && !IsScanningClipping)
         {
             ForgetClipMarks();
             Timeline.Invalidate();
             StatusMessage = "Clipping marks cleared.";
             return;
         }
-        if (ToolSlot.Current is { } busy)
-        {
-            StatusMessage = busy.BusyMessage;
+        if (await ToolsForAsync(ToolKind.ClippingCheck) is not { } tools)
             return;
-        }
-        await _app.ToolsLocated;
-        if (_app.Tools is not { } tools)
-        {
-            StatusMessage = _app.ToolsError;
-            return;
-        }
         var state = State;
         AudioScanPlan? plan;
         try
@@ -95,34 +80,16 @@ public sealed partial class MainWindowViewModel
             return;
         }
 
-        var tool = ToolSlot.TryStart(ToolKind.ClippingCheck);
-        if (tool is null)
-        {
-            StatusMessage = ToolSlot.Current!.BusyMessage;
-            return;
-        }
-        StatusMessage = "Checking the mix for clipping… The timeline is read-only until it finishes.";
         var started = DateTime.UtcNow;
-        try
-        {
-            var report = await new ClippingScanner(tools).ScanAsync(plan, new Progress<double>(p => tool.Progress = p), tool.Token);
-            ClipMarks = report.Ranges;
-            _clipScanState = state;
-            Timeline.Invalidate();
-            StatusMessage = ClipScanMessage(report, DateTime.UtcNow - started);
-        }
-        catch (OperationCanceledException)
-        {
-            StatusMessage = "Clipping check cancelled.";
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
-        {
-            StatusMessage = "Clipping check failed: " + ex.Message.Split('\n')[0];
-        }
-        finally
-        {
-            tool.Dispose();
-        }
+        var report = await ToolSlot.RunAsync(ToolKind.ClippingCheck, "Clipping check",
+            "Checking the mix for clipping… The timeline is read-only until it finishes.", message => StatusMessage = message,
+            tool => new ClippingScanner(tools).ScanAsync(plan, new Progress<double>(p => tool.Progress = p), tool.Token));
+        if (report is null)
+            return;
+        ClipMarks = report.Ranges;
+        _clipScanState = state;
+        Timeline.Invalidate();
+        StatusMessage = ClipScanMessage(report, DateTime.UtcNow - started);
     }
 
     internal static string ClipScanMessage(ClippingReport report, TimeSpan took)
