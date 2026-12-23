@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Two running copies of the app no longer overwrite each other's presets and settings.
 - Closing a window asks to save whenever something would be lost. Before, it didn't ask when the timeline was empty, even
   with imported files or when you had just cleared a saved project.
+- Edits you make while a project is being saved no longer count as saved.
 
 ## [3.2.2] - 2026-12-21
 

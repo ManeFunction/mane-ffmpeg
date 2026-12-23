@@ -505,7 +505,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable, IA
             var project = new Project { State = State, Export = export, Layout = View.CaptureLayout() };
             await ProjectFile.SaveAsync(project, path);
             FilePath = path;
-            _savedState = State;
+            // What was written, not what is there now: edits made meanwhile are still unsaved.
+            _savedState = project.State;
             _savedExport = export;
             RefreshDirty();
             _app.Settings.AddRecentProject(path);

@@ -39,4 +39,16 @@ public sealed class MainWindowViewModelTests : IDisposable
         _project.Commit(ProjectState.Empty);
         Assert.True(_project.HasUnsavedWork);
     }
+
+    [Fact]
+    public async Task Edits_made_while_the_project_is_written_stay_unsaved()
+    {
+        _project.Commit(OneSource);
+        _window.SavePath = Path.Combine(_dir, "a.mfvp");
+        // The window is asked for its layout once what gets written is settled.
+        _window.LayoutCaptured = () => _project.Commit(OneSource with { AudioFiles = [new SourceMedia { Id = "a", Path = "/m/a.wav" }] });
+        Assert.True(await _project.SaveAsync(saveAs: false));
+        Assert.True(_project.IsDirty);
+        Assert.Empty((await Core.Persistence.ProjectFile.LoadAsync(_window.SavePath)).State.AudioFiles);
+    }
 }

@@ -16,6 +16,9 @@ internal sealed class TestWindow : IMainWindowView
     /// <summary>The button each question gets, by its title; the last one (Cancel) for the rest.</summary>
     public Func<string, int?> Answer { get; set; } = _ => null;
 
+    /// <summary>Runs when the layout is asked for: while a project is being saved.</summary>
+    public Action LayoutCaptured { get; set; } = () => { };
+
     public List<string> Asked { get; } = [];
 
     public Task<IReadOnlyList<string>> PickMediaAsync() => Task.FromResult(Media);
@@ -33,7 +36,11 @@ internal sealed class TestWindow : IMainWindowView
 
     public Task<AudioConversionOptions?> AskAudioConversionAsync(ConvertAudioViewModel dialog) => Task.FromResult<AudioConversionOptions?>(null);
     public Task<FrameExportOptions?> AskFrameExportAsync(ExportFramesViewModel dialog) => Task.FromResult<FrameExportOptions?>(null);
-    public ProjectLayout CaptureLayout() => new();
+    public ProjectLayout CaptureLayout()
+    {
+        LayoutCaptured();
+        return new ProjectLayout();
+    }
     public void ShowPresets(PresetKind kind) { }
     public void ShowSettings() { }
     public void RevealInFileManager(string path) { }
