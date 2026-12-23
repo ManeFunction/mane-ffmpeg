@@ -21,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - A damaged `presets.json` or `settings.json` no longer resets everything to the defaults. What can be read is kept, the
   app tells you about the rest, and the damaged file is saved next to it as `.bad`.
 - Two running copies of the app no longer overwrite each other's presets and settings.
+- Closing a window asks to save whenever something would be lost. Before, it didn't ask when the timeline was empty, even
+  with imported files or when you had just cleared a saved project.
 
 ## [3.2.2] - 2026-12-21
 

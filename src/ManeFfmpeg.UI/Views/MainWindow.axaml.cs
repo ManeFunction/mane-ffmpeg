@@ -550,7 +550,7 @@ public partial class MainWindow : Window, IMainWindowView
             if (stopExport)
                 StopExport();
         }
-        if (ViewModel.IsDirty && ViewModel.HasClips)
+        if (ViewModel.HasUnsavedWork)
         {
             var answer = await AskAsync($"Save changes to “{ViewModel.ProjectName}”?", "Your edits will be lost if you don't save them.",
                 "Save", "Don't save", "Cancel");
@@ -563,7 +563,7 @@ public partial class MainWindow : Window, IMainWindowView
     }
 
     /// <summary>Whether <see cref="ConfirmCloseAsync"/> would ask: an export runs, or there are unsaved edits.</summary>
-    public bool NeedsCloseConfirmation => ViewModel.Export.IsExporting || (ViewModel.IsDirty && ViewModel.HasClips);
+    public bool NeedsCloseConfirmation => ViewModel.Export.IsExporting || ViewModel.HasUnsavedWork;
 
     public void StopExport()
     {

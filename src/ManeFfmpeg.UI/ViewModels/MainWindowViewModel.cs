@@ -126,6 +126,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable, IA
 
     public bool IsEmpty => FilePath is null && State.Sources.Count == 0 && State.AudioFiles.Count == 0;
 
+    /// <summary>Whether closing would lose something: edits, or files that were only imported.</summary>
+    public bool HasUnsavedWork => IsDirty && !IsEmpty;
+
     public bool HasClips => State.Timeline.Clips.Count > 0;
 
     public bool HasNoSources => Sources.Count == 0;
