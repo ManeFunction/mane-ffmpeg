@@ -73,6 +73,13 @@ public abstract partial class UnixPlatform : IPlatform, IUninstallSupport
     public abstract AppFiles UninstallApp(string installed);
 
     public virtual bool TryChangeWindowFrame(nint handle, string? handleDescriptor, double topDown, double grow) => false;
+    public virtual bool ShowsQuestionsInsideOwner => false;
+
+    public virtual void MarkDialogModal(nint handle, string? handleDescriptor)
+    {
+    }
+
+    public bool TryOpenConsole() => false;
 
     // Tools
 

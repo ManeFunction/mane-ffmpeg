@@ -212,6 +212,15 @@ public interface IPlatform
     /// in one native call, in points. False when the platform has no such call; the caller then sets both itself.
     /// </summary>
     bool TryChangeWindowFrame(nint handle, string? handleDescriptor, double topDown, double grow);
+
+    /// <summary>A question is drawn inside the window that asks it, because a small window of its own can't hold the focus.</summary>
+    bool ShowsQuestionsInsideOwner { get; }
+
+    /// <summary>Tells the window manager, before the window shows, that it's a modal dialog, where Avalonia doesn't.</summary>
+    void MarkDialogModal(nint handle, string? handleDescriptor);
+
+    /// <summary>Opens a console for a command that asks questions; false where the app has its terminal's already.</summary>
+    bool TryOpenConsole();
 }
 
 /// <summary>A process frozen by <see cref="IPlatform.Freeze"/>.</summary>

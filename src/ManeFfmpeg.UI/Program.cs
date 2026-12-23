@@ -1,5 +1,4 @@
 ﻿using System.Diagnostics;
-using System.Runtime.InteropServices;
 using Avalonia;
 using ManeFfmpeg.Core.Ffmpeg;
 using ManeFfmpeg.Core.Mpv;
@@ -9,7 +8,7 @@ using ManeFfmpeg.Core.Uninstall;
 
 namespace ManeFfmpeg.UI;
 
-internal static partial class Program
+internal static class Program
 {
     /// <summary>Set for the copy started by <see cref="TryRelaunchForBundledMpv"/>, whose parent waits for it.</summary>
     internal const string RelaunchedVariable = "MANE_FFMPEG_RELAUNCHED";
@@ -57,28 +56,20 @@ internal static partial class Program
     private static int Uninstall()
     {
         AppLog.Write("Start: --uninstall");
-        var ownConsole = OperatingSystem.IsWindows() && AllocConsole();
         // The console stays open until Enter, and only then does the script start: it waits for this process just so long.
-        Action? waitForEnter = ownConsole
-            ? () =>
-            {
-                Console.Write("Press Enter to close.");
-                Console.ReadLine();
-            }
-            : null;
+        Action? waitForEnter = Platform.Current.TryOpenConsole() ? WaitForEnter : null;
         var code = UninstallCommand.RunAsync(Console.In, Console.Out, Uninstaller.ForThisApp([Environment.ProcessId]), waitForEnter)
             .GetAwaiter().GetResult();
-        if (ownConsole && code != 0)
-        {
-            Console.Write("Press Enter to close.");
-            Console.ReadLine();
-        }
+        if (code != 0)
+            waitForEnter?.Invoke();
         return code;
     }
 
-    [LibraryImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool AllocConsole();
+    private static void WaitForEnter()
+    {
+        Console.Write("Press Enter to close.");
+        Console.ReadLine();
+    }
 
     // Avalonia configuration, don't remove; also used by visual designer.
     public static AppBuilder BuildAvaloniaApp()

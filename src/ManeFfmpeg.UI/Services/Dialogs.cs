@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using ManeFfmpeg.Core.Persistence;
+using ManeFfmpeg.Core.Platforms;
 
 namespace ManeFfmpeg.UI.Services;
 
@@ -65,7 +66,7 @@ public static class Dialogs
             content.Children.Add(extra);
         content.Children.Add(buttonRow);
 
-        if (ShowsInsideOwner)
+        if (Platform.Current.ShowsQuestionsInsideOwner)
         {
             // A second question over the same window would stack; treat it as cancelled.
             if (InWindowQuestion.IsOpenOver(owner))
@@ -95,20 +96,6 @@ public static class Dialogs
         await dialog.ShowModal(owner);
         return result;
     }
-
-    /// <summary>
-    /// On Linux, a question is shown inside the window that asks it instead of in a window of its own.
-    /// </summary>
-    /// <remarks>
-    /// A small question window can't hold focus on Hyprland with <c>input:follow_mouse = 1</c>, even marked modal
-    /// (<see cref="ModalDialog"/>): touching the blocked owner with the cursor focuses it, Avalonia asks the window
-    /// manager to activate the question instead, and Hyprland answers by focusing it and warping the cursor to its
-    /// center. The cursor gets stuck in the middle of the question, and if it slips out, focus stays on the owner and
-    /// the question's buttons stop reacting. It showed first over dialogs (presets, setup), then over the main window
-    /// with "Save changes?" on close. With no second window there is nothing for the window manager to move focus
-    /// between.
-    /// </remarks>
-    private static bool ShowsInsideOwner => OperatingSystem.IsLinux();
 
     public static Task InfoAsync(Window owner, string title, string message) => AskAsync(owner, title, message, "OK");
 

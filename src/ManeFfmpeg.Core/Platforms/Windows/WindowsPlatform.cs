@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using ManeFfmpeg.Core.Persistence;
 
@@ -170,4 +171,17 @@ public sealed partial class WindowsPlatform : IPlatform
     // Windows: Avalonia's own move and resize show no torn frame here.
 
     public bool TryChangeWindowFrame(nint handle, string? handleDescriptor, double topDown, double grow) => false;
+
+    public bool ShowsQuestionsInsideOwner => false;
+
+    public void MarkDialogModal(nint handle, string? handleDescriptor)
+    {
+    }
+
+    /// <summary>The app is a window program, so it has no console even when it's started from one.</summary>
+    public bool TryOpenConsole() => AllocConsole();
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool AllocConsole();
 }
