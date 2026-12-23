@@ -214,7 +214,10 @@ public static partial class ExportPlanner
     private static ExportPlan Passthrough(Context ctx)
     {
         var item = ctx.Items[0];
-        var a = new List<string>(Prefix) { "-i", item.Source.Path, "-map", $"0:{item.Video.Index}" };
+        var a = new List<string>(Prefix);
+        if (ctx.Args.VideoCopy)
+            a.AddRange(GeneratedTimes(item.Media));
+        a.AddRange(["-i", item.Source.Path, "-map", $"0:{item.Video.Index}"]);
         if (item.Audio is not null)
             a.AddRange(["-map", $"0:{item.Audio.Index}"]);
         if (ctx.VideoFilter is { } videoFilter)
@@ -339,7 +342,8 @@ public static partial class ExportPlanner
             {
                 var segment = Path.Combine(ctx.Job.WorkDirectory, $"segment{i:D3}.mkv");
                 var seek = starts[i] > PreRoll ? starts[i] - PreRoll : TimeSpan.Zero;
-                var cut = new List<string>(Prefix) { "-ss", TimeFormat.Seconds(seek), "-i", item.Source.Path, "-map", $"0:{item.Video.Index}" };
+                var cut = new List<string>(Prefix);
+                cut.AddRange([.. GeneratedTimes(item.Media), "-ss", TimeFormat.Seconds(seek), "-i", item.Source.Path, "-map", $"0:{item.Video.Index}"]);
                 // Output-side seek and length compare decode timestamps; the keyframe decodes "delay" early.
                 var cutStart = starts[i] - delay - seek;
                 var cutLength = length;
@@ -624,6 +628,9 @@ public static partial class ExportPlanner
         inputs.AddRange(["-ss", TimeFormat.Seconds(seek), "-t", TimeFormat.Seconds(start - seek + length), "-i", path]);
         return start - seek;
     }
+
+    /// <summary>Input options for copying a video whose file doesn't say when its frames are shown.</summary>
+    private static string[] GeneratedTimes(MediaInfo media) => media.LacksPresentationTimes ? ["-fflags", "+genpts"] : [];
 
     /// <summary>"start=…:" for a trim filter, or "" without a cut.</summary>
     private static string TrimStart(TimeSpan? cut) => cut is { } start ? $"start={TimeFormat.Seconds(start)}:" : "";

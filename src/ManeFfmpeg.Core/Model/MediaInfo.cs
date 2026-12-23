@@ -38,6 +38,12 @@ public sealed record MediaInfo
     public TimeSpan AudioEnd(AudioStreamInfo stream) => stream.Duration is { } length ? stream.StartOffset + length : Duration;
 
     /// <summary>
+    /// AVI stores when frames are decoded but not when they're shown. Copied into most other containers, ffmpeg has to
+    /// work that out ("-fflags +genpts") or it fails.
+    /// </summary>
+    public bool LacksPresentationTimes => FormatName == "avi";
+
+    /// <summary>
     /// Containers whose timestamp seeking can land after the wanted keyframe (MPEG-TS/PS, AVI, FLV, raw
     /// streams). Exports seek a few seconds early there and trim precisely in the filter graph.
     /// </summary>

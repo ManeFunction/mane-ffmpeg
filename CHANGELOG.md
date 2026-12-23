@@ -30,6 +30,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Opening the same project twice quickly, or through a linked folder, no longer opens it in two windows.
 - Sound that starts later than its video, or has a gap in its timestamps, stays in sync in exports. Before, everything
   after the missing part played too early.
+- Stream copy works with AVI videos that have B-frames. Before, the app found no keyframes in them and the export failed.
+- When a video's keyframes can't be read, the export says so instead of cutting at the wrong places, and the next try reads
+  them again.
 
 ## [3.2.2] - 2026-12-21
 

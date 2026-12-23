@@ -100,6 +100,41 @@ public class ExportIntegrationTests(FfmpegFixture media) : IClassFixture<FfmpegF
         Assert.Equal(640, info.Video!.Width);
     }
 
+    /// <summary>AVI with B-frames, which has no presentation times.</summary>
+    [FfmpegFact]
+    public async Task Stream_copy_cuts_avi_at_its_keyframes()
+    {
+        var avi = Path.Combine(media.Directory, "bframes.avi");
+        await Cli.Wrap(FfmpegFixture.Tools!.Ffmpeg).WithArguments(["-nostdin", "-loglevel", "error", "-y", "-i", media.Sync30,
+            "-c:v", "mpeg4", "-bf", "2", "-g", "30", "-sc_threshold", "1000000000", "-q:v", "4", "-c:a", "libmp3lame", avi]).ExecuteAsync();
+        var keyframes = await new KeyframeService(FfmpegFixture.Tools!).GetAsync(avi, await media.ProbeAsync(avi));
+        Assert.InRange(keyframes.Times.Count, 10, 16);
+
+        // Cut on keyframes, so the flashes at 4 and 6 s come a known time after them.
+        var first = keyframes.Times.Last(t => t.TotalSeconds < 3.5).TotalSeconds;
+        var (plan, _, output) = await ExportAsync(Preset.PlaneCopy, "mkv", [("a", avi)], C("a", first, 7.5), C("a", 0, 3));
+        Assert.Equal(ExportMode.StreamCopy, plan.Mode);
+        var (flashes, beeps, _) = await media.MeasureAsync(output);
+        var second = 7.5 - first;
+        AssertCopyTimes([4 - first, 6 - first, second + 2], [4 - first, 6 - first, second + 2], flashes.Where(f => Math.Abs(f - second) > 0.3).ToList(),
+            beeps.Where(b => Math.Abs(b - second) > 0.3).ToList());
+        // The whole file, copied into another container.
+        await ExportAsync(Preset.CopyToMp4, "mp4", [("a", avi)], C("a", 0, 13));
+    }
+
+    [FfmpegFact]
+    public async Task A_keyframe_scan_that_failed_is_tried_again()
+    {
+        var path = Path.Combine(media.Directory, "comes-later.mp4");
+        var info = await media.ProbeAsync(media.Sync30);
+        var keyframes = new KeyframeService(FfmpegFixture.Tools!);
+        var error = await Assert.ThrowsAsync<FfprobeException>(() => keyframes.GetAsync(path, info));
+        Assert.Contains("comes-later.mp4", error.Message);
+        Assert.Null(keyframes.TryGet(path, info));
+        File.Copy(media.Sync30, path);
+        Assert.Equal(12, (await keyframes.GetAsync(path, info)).Times.Count);
+    }
+
     /// <summary>
     /// Audio that starts 2 s into the video, or has a 1 s gap in its timestamps, stays in sync in every way of exporting it.
     /// </summary>

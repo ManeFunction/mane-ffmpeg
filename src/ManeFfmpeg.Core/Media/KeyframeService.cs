@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Globalization;
+using System.Text;
 using CliWrap;
 using ManeFfmpeg.Core.Ffmpeg;
 using ManeFfmpeg.Core.Model;
@@ -21,14 +22,14 @@ public sealed class KeyframeService(FfmpegTools tools)
     public KeyframeIndex? TryGet(string path, MediaInfo media) =>
         _cache.TryGetValue(Key(path, media), out var lazy) && lazy.Value.IsCompletedSuccessfully ? lazy.Value.Result : null;
 
+    /// <summary>The file's keyframes, scanned once; a scan that failed is tried again the next time.</summary>
+    /// <exception cref="FfprobeException">ffprobe couldn't read the file.</exception>
     public Task<KeyframeIndex> GetAsync(string path, MediaInfo media)
     {
         var key = Key(path, media);
-        var lazy = _cache.GetOrAdd(key, _ => new Lazy<Task<KeyframeIndex>>(() => ScanAsync(path, media)));
-        var task = lazy.Value;
-        if (task.IsFaulted || task.IsCanceled)
-            _cache.TryRemove(key, out _);
-        return task;
+        if (_cache.TryGetValue(key, out var kept) && (kept.Value.IsFaulted || kept.Value.IsCanceled))
+            _cache.TryRemove(new(key, kept));
+        return _cache.GetOrAdd(key, _ => new Lazy<Task<KeyframeIndex>>(() => ScanAsync(path, media))).Value;
     }
 
     // A file replaced in place gets a new stamp when probed again, so it is scanned again.
@@ -39,26 +40,37 @@ public sealed class KeyframeService(FfmpegTools tools)
         var video = media.Video ?? throw new InvalidOperationException("No video stream.");
         var result = new List<TimeSpan>();
         TimeSpan? delay = null;
-        await Cli.Wrap(tools.Ffprobe)
+        var errors = new StringBuilder();
+        var run = await Cli.Wrap(tools.Ffprobe)
             .WithArguments(["-v", "error", "-select_streams", video.Index.ToString(CultureInfo.InvariantCulture),
                 "-show_entries", "packet=pts_time,dts_time,flags", "-of", "csv=p=0", path])
             .WithStandardOutputPipe(PipeTarget.ToDelegate(line =>
             {
                 // "pts_time,dts_time,flags"
                 var parts = line.Split(',');
-                if (parts.Length < 3 || !parts[2].Contains('K')
-                    || !double.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var pts))
+                if (parts.Length < 3 || !parts[2].Contains('K'))
+                    return;
+                var hasDts = double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var dts);
+                var hasPts = double.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var pts);
+                // AVI only knows when a frame is decoded; that is also when ffmpeg shows it.
+                if (!hasPts && hasDts)
+                    (pts, hasPts) = (dts, true);
+                if (!hasPts)
                     return;
                 result.Add(TimeFormat.FromSeconds(pts) - media.StartTime);
-                if (double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var dts))
+                if (hasDts)
                 {
                     var d = TimeFormat.FromSeconds(pts - dts);
                     if (d >= TimeSpan.Zero && (delay is null || d < delay))
                         delay = d;
                 }
             }))
+            .WithStandardErrorPipe(PipeTarget.ToStringBuilder(errors))
             .WithValidation(CommandResultValidation.None)
             .ExecuteAsync();
+        if (run.ExitCode != 0)
+            throw new FfprobeException($"Can't read the keyframes of {Path.GetFileName(path)}: " +
+                (errors.Length > 0 ? errors.ToString().Trim() : $"ffprobe exited with code {run.ExitCode}."));
         result.Sort();
         if (result.Count == 0)
             result.Add(TimeSpan.Zero);
