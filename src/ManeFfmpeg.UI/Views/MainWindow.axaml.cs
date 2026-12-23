@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
 using Avalonia.Platform.Storage;
 using CommunityToolkit.Mvvm.Input;
 using ManeFfmpeg.UI.Controls;
@@ -216,13 +217,17 @@ public partial class MainWindow : Window, IMainWindowView
 
     // ---- Keyboard ---------------------------------------------------------------------------------
 
+    private static bool IsInDropdown(object? element) =>
+        (element as ILogical)?.FindLogicalAncestorOfType<ComboBox>(includeSelf: true) is not null;
+
     private void OnWindowKeyDown(object? sender, KeyEventArgs e)
     {
         // A question shown inside the window waits for its answer; nothing behind it reacts.
         if (InWindowQuestion.IsOpenOver(this))
             return;
-        // Single-key shortcuts must not fire while typing.
-        if (TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is TextBox or NumericUpDown or ComboBox)
+        // Single-key shortcuts must not fire while typing, or while picking from an open dropdown (its items have the focus).
+        var focused = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement();
+        if (focused is TextBox or NumericUpDown || IsInDropdown(focused) || IsInDropdown(e.Source))
             return;
         if ((e.KeyModifiers & (KeyModifiers.Meta | KeyModifiers.Control)) != 0)
             return;
