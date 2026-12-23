@@ -18,6 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   rotation or pixel shape. Before, it only compared the codec, size and colors.
 - Clips with non-square pixels (most DV and DVD video) no longer come out squeezed when they're joined with clips of
   another size.
+- A damaged `presets.json` or `settings.json` no longer resets everything to the defaults. What can be read is kept, the
+  app tells you about the rest, and the damaged file is saved next to it as `.bad`.
+- Two running copies of the app no longer overwrite each other's presets and settings.
 
 ## [3.2.2] - 2026-12-21
 

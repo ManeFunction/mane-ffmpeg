@@ -10,18 +10,37 @@ public sealed class PresetStore
 {
     private const int CurrentVersion = 5;
 
-    private readonly string _path;
+    private readonly SharedConfigFile _file;
     private List<Preset> _presets;
+
+    /// <summary>The last save failed, so the presets in memory are newer than the file.</summary>
+    private bool _unsaved;
 
     public PresetStore(string? path = null)
     {
-        _path = path ?? Path.Combine(AppPaths.ConfigDirectory, "presets.json");
-        var (presets, version) = Load(_path);
-        _presets = presets ?? [.. Preset.BuiltIns];
-        var migrated = presets is not null && version < CurrentVersion && Migrate(_presets, version);
-        if ((presets is not null && RepairKinds(_presets)) || migrated)
-            Persist();
+        _file = new SharedConfigFile(path ?? Path.Combine(AppPaths.ConfigDirectory, "presets.json"));
+        _presets = [.. Preset.BuiltIns];
+        try
+        {
+            var stored = Load();
+            _presets = stored.Presets ?? _presets;
+            if (stored.Presets is null && stored.Damaged)
+                LoadProblem = $"{_file.Name} is damaged, so the built-in presets are used. Your next change to them saves the damaged file as {_file.Name}.bad.";
+            else if (stored.Damaged)
+                LoadProblem = $"Some presets in {_file.Name} are damaged and were skipped. Your next change to the presets saves the damaged file as {_file.Name}.bad.";
+            if (stored.Migrated)
+                Change(_ => true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            LoadProblem = $"{_file.Name} can't be read, so the built-in presets are used: {ex.Message}";
+        }
+        if (LoadProblem is not null)
+            AppLog.Write(LoadProblem);
     }
+
+    /// <summary>What was wrong with the file when the app started, for the user, or null.</summary>
+    public string? LoadProblem { get; }
 
     /// <summary>
     /// Gives the audio built-ins their kind back. A build before version 5 doesn't know about kinds, and saving there
@@ -144,85 +163,138 @@ public sealed class PresetStore
     public Preset? FindFor(string? id, Preset? snapshot) =>
         Find(id) ?? (snapshot is null ? null : _presets.Find(p => p.RunsLike(snapshot.WithDefaults())));
 
-    public void Save(Preset preset)
+    public void Save(Preset preset) => Change(presets =>
     {
-        var index = _presets.FindIndex(p => p.Id == preset.Id);
+        var index = presets.FindIndex(p => p.Id == preset.Id);
         if (index >= 0)
-            _presets[index] = preset;
+            presets[index] = preset;
         else
-            _presets.Add(preset);
-        Persist();
-    }
+            presets.Add(preset);
+        return true;
+    });
 
     /// <summary>
     /// Moves a preset to another place among the presets of its kind (and in the export bar's menu):
     /// <paramref name="index"/> counts only those, as the presets window lists them.
     /// </summary>
-    public void Move(string id, int index)
+    public void Move(string id, int index) => Change(presets =>
     {
-        var from = _presets.FindIndex(p => p.Id == id);
+        var from = presets.FindIndex(p => p.Id == id);
         if (from < 0)
-            return;
-        var preset = _presets[from];
-        var sameKind = _presets.Where(p => p.Kind == preset.Kind).ToList();
+            return false;
+        var preset = presets[from];
+        var sameKind = presets.Where(p => p.Kind == preset.Kind).ToList();
         var target = sameKind[Math.Clamp(index, 0, sameKind.Count - 1)];
         // Taking the target's place puts the preset before it when moving up and after it when moving down.
-        var to = _presets.FindIndex(p => p.Id == target.Id);
+        var to = presets.FindIndex(p => p.Id == target.Id);
         if (to == from)
-            return;
-        _presets.RemoveAt(from);
-        _presets.Insert(to, preset);
-        Persist();
-    }
+            return false;
+        presets.RemoveAt(from);
+        presets.Insert(to, preset);
+        return true;
+    });
 
-    public void Delete(string id)
-    {
-        if (_presets.RemoveAll(p => p.Id == id) > 0)
-            Persist();
-    }
+    public void Delete(string id) => Change(presets => presets.RemoveAll(p => p.Id == id) > 0);
 
     /// <summary>Puts the built-in presets back (replacing edited copies with the same id).</summary>
-    public void RestoreBuiltIns()
+    public void RestoreBuiltIns() => Change(presets =>
     {
         foreach (var builtIn in Preset.BuiltIns.Reverse())
         {
-            var index = _presets.FindIndex(p => p.Id == builtIn.Id);
+            var index = presets.FindIndex(p => p.Id == builtIn.Id);
             if (index >= 0)
-                _presets[index] = builtIn;
+                presets[index] = builtIn;
             else
-                _presets.Insert(0, builtIn);
+                presets.Insert(0, builtIn);
         }
-        Persist();
-    }
+        return true;
+    });
 
-    private void Persist()
+    /// <summary>
+    /// Makes <paramref name="edit"/> (which says whether it changed anything) to the presets as they are in the file now,
+    /// so what another running copy of the app saved meanwhile stays, and saves them.
+    /// </summary>
+    private void Change(Func<List<Preset>, bool> edit)
     {
-        var file = new PresetFile { Version = CurrentVersion, Presets = _presets };
-        try
+        using (_file.Lock())
         {
-            AtomicFile.WriteAllText(_path, JsonSerializer.Serialize(file, PresetJsonContext.Readable.PresetFile));
-            SaveError = null;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            SaveError = $"Couldn't save the presets: {ex.Message}";
-            AppLog.Write(SaveError);
+            List<Preset>? edited = null;
+            try
+            {
+                var stored = Load();
+                edited = !_unsaved && stored.Presets is { } current ? current : [.. _presets];
+                if (!edit(edited))
+                {
+                    _presets = edited;
+                    return;
+                }
+                _presets = edited;
+                if (stored.Damaged)
+                    _file.KeepDamagedCopy();
+                _file.Write(JsonSerializer.Serialize(new PresetFile { Version = CurrentVersion, Presets = _presets }, PresetJsonContext.Readable.PresetFile));
+                _unsaved = false;
+                SaveError = null;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                if (edited is null && !edit(_presets))
+                    return;
+                _unsaved = true;
+                SaveError = $"Couldn't save the presets: {ex.Message}";
+                AppLog.Write(SaveError);
+            }
         }
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
-    private static (List<Preset>? Presets, int Version) Load(string path)
+    /// <param name="Presets">The file's presets, brought up to this version; null when there is no file or none of it can be read.</param>
+    /// <param name="Migrated">They differ from what the file says.</param>
+    /// <param name="Damaged">Something in the file couldn't be read.</param>
+    private readonly record struct Stored(List<Preset>? Presets, bool Migrated, bool Damaged);
+
+    /// <summary>Reads the file, leaving out presets that make no sense: one bad entry doesn't cost the others.</summary>
+    private Stored Load()
+    {
+        if (_file.Read() is not { } text)
+            return default;
+        var presets = new List<Preset>();
+        var version = 0;
+        var skipped = 0;
+        try
+        {
+            using var json = JsonDocument.Parse(text);
+            if (json.RootElement.TryGetProperty("version", out var number))
+                version = number.GetInt32();
+            foreach (var entry in json.RootElement.GetProperty("presets").EnumerateArray())
+            {
+                if (Parse(entry) is { } preset)
+                    presets.Add(preset.WithDefaults());
+                else
+                    skipped++;
+            }
+        }
+        // InvalidOperationException, FormatException: a value of another type than expected.
+        catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
+        {
+            return new Stored(null, false, Damaged: true);
+        }
+        if (presets.Count == 0 && skipped > 0)
+            return new Stored(null, false, Damaged: true);
+        var migrated = version < CurrentVersion && Migrate(presets, version);
+        migrated |= RepairKinds(presets);
+        return new Stored(presets, migrated, Damaged: skipped > 0);
+    }
+
+    private static Preset? Parse(JsonElement entry)
     {
         try
         {
-            if (!File.Exists(path))
-                return (null, CurrentVersion);
-            var file = JsonSerializer.Deserialize(File.ReadAllText(path), PresetJsonContext.Readable.PresetFile);
-            return (file?.Presets.Where(p => !string.IsNullOrWhiteSpace(p.Id)).Select(p => p.WithDefaults()).ToList(), file?.Version ?? 0);
+            return entry.Deserialize(PresetJsonContext.Readable.Preset) is { Name: not null, Arguments: not null } preset
+                && !string.IsNullOrWhiteSpace(preset.Id) ? preset : null;
         }
-        catch (Exception)
+        catch (JsonException)
         {
-            return (null, CurrentVersion);
+            return null;
         }
     }
 

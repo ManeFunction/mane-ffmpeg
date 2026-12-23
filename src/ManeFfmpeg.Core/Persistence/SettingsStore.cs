@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 
 namespace ManeFfmpeg.Core.Persistence;
@@ -94,29 +95,64 @@ public sealed record AudioConversionChoice
 public sealed class SettingsStore
 {
     private const int MaxRecent = 10;
-    private readonly string _path;
+    private readonly SharedConfigFile _file;
+
+    /// <summary>The last save failed, so the settings in memory are newer than the file.</summary>
+    private bool _unsaved;
 
     public SettingsStore(string? path = null)
     {
-        _path = path ?? Path.Combine(AppPaths.ConfigDirectory, "settings.json");
-        Current = Load(_path) ?? new AppSettings();
+        _file = new SharedConfigFile(path ?? Path.Combine(AppPaths.ConfigDirectory, "settings.json"));
+        Current = new AppSettings();
+        try
+        {
+            var (settings, damaged) = Load();
+            Current = settings ?? Current;
+            if (damaged)
+                LoadProblem = $"Some of {_file.Name} is damaged, so those settings are back to their defaults. Your next change to the settings saves the damaged file as {_file.Name}.bad.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            LoadProblem = $"{_file.Name} can't be read, so the default settings are used: {ex.Message}";
+        }
+        if (LoadProblem is not null)
+            AppLog.Write(LoadProblem);
     }
 
     public AppSettings Current { get; private set; }
 
+    /// <summary>What was wrong with the file when the app started, for the user, or null.</summary>
+    public string? LoadProblem { get; }
+
     public event EventHandler? Changed;
 
+    /// <summary>
+    /// Makes <paramref name="change"/> to the settings as they are in the file now, so what another running copy of the
+    /// app saved meanwhile stays, and saves them.
+    /// </summary>
     public void Update(Func<AppSettings, AppSettings> change)
     {
-        Current = change(Current);
-        try
+        using (_file.Lock())
         {
-            AtomicFile.WriteAllText(_path, JsonSerializer.Serialize(Current, SettingsJsonContext.Default.AppSettings));
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            // The settings still apply for this session.
-            AppLog.Write($"Couldn't save the settings: {ex.Message}");
+            var changed = false;
+            try
+            {
+                var (settings, damaged) = Load();
+                Current = change(!_unsaved && settings is not null ? settings : Current);
+                changed = true;
+                if (damaged)
+                    _file.KeepDamagedCopy();
+                _file.Write(JsonSerializer.Serialize(Current, SettingsJsonContext.Default.AppSettings));
+                _unsaved = false;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // The settings still apply for this session.
+                if (!changed)
+                    Current = change(Current);
+                _unsaved = true;
+                AppLog.Write($"Couldn't save the settings: {ex.Message}");
+            }
         }
         Changed?.Invoke(this, EventArgs.Empty);
     }
@@ -127,13 +163,37 @@ public sealed class SettingsStore
         LastProjectFolder = Path.GetDirectoryName(path),
     });
 
-    private static AppSettings? Load(string path)
+    /// <summary>The file's settings (null without a file), and whether some of it couldn't be read: those keep their defaults.</summary>
+    private (AppSettings? Settings, bool Damaged) Load()
+    {
+        if (_file.Read() is not { } text)
+            return (null, false);
+        if (Parse(text) is { } whole)
+            return (whole, false);
+        try
+        {
+            var kept = new JsonObject();
+            foreach (var (name, value) in JsonNode.Parse(text)!.AsObject())
+                if (Parse(new JsonObject { [name] = value?.DeepClone() }.ToJsonString()) is not null)
+                    kept[name] = value?.DeepClone();
+            return (Parse(kept.ToJsonString()) ?? new AppSettings(), true);
+        }
+        // Not JSON, or not an object; ArgumentException: the same name twice.
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or ArgumentException or NullReferenceException)
+        {
+            return (new AppSettings(), true);
+        }
+    }
+
+    private static AppSettings? Parse(string json)
     {
         try
         {
-            return File.Exists(path) ? JsonSerializer.Deserialize(File.ReadAllText(path), SettingsJsonContext.Default.AppSettings) : null;
+            return JsonSerializer.Deserialize(json, SettingsJsonContext.Default.AppSettings) is { } settings
+                ? settings with { RecentProjects = settings.RecentProjects ?? [] }
+                : null;
         }
-        catch (Exception)
+        catch (JsonException)
         {
             return null;
         }

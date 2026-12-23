@@ -75,6 +75,7 @@ public partial class App : Application
             AppLog.Write(AppServices.Instance.Tools is { } tools ? $"ffmpeg: {tools.VersionText} ({tools.Ffmpeg})" : $"ffmpeg: {AppServices.Instance.ToolsError}");
             if (Platform.Current.FileDropBlockedReason is { } dropBlocked)
                 AppLog.Write(dropBlocked);
+            await ReportDamagedFilesAsync(first);
             // Before opening files, so they can be read with what gets installed.
             if (SetupViewModel.ShouldAskAtStartup)
                 await new SetupWindow().ShowModal(first);
@@ -92,6 +93,16 @@ public partial class App : Application
 #if DEBUG
         DebugAutomation.StartIfRequested(first);
 #endif
+    }
+
+    /// <summary>Presets or settings that couldn't be read look like the app forgot them, so it says what happened.</summary>
+    private static async Task ReportDamagedFilesAsync(Window owner)
+    {
+        var services = AppServices.Instance;
+        var problems = new[] { services.Presets.LoadProblem, services.Settings.LoadProblem }.OfType<string>().ToList();
+        if (problems.Count > 0)
+            await Dialogs.InfoAsync(owner, "Couldn't read everything you saved",
+                $"{string.Join("\n\n", problems)}\n\nThey're in {AppPaths.ConfigDirectory}");
     }
 
     private static async Task OfferProjectFileAssociationAsync(Window owner)

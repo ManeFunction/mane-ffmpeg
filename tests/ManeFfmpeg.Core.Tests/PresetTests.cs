@@ -364,6 +364,95 @@ public class PresetStoreTests
     }
 
     [Fact]
+    public void A_damaged_presets_file_is_kept_and_costs_only_its_bad_entries()
+    {
+        var dir = Directory.CreateTempSubdirectory("presets-damaged").FullName;
+        try
+        {
+            var path = Path.Combine(dir, "presets.json");
+            const string oneBad = """
+                { "version": 5, "presets": [
+                  { "id": "mine", "name": "mine", "arguments": "-c:v libx264" },
+                  { "id": "bad", "name": 5, "arguments": "-c:v libx264" },
+                  { "id": "other", "name": "other", "arguments": "-c:v libx265" } ] }
+                """;
+            File.WriteAllText(path, oneBad);
+            var store = new PresetStore(path);
+            Assert.Equal(["mine", "other"], store.Presets.Select(p => p.Id));
+            Assert.Contains("skipped", store.LoadProblem);
+            // Only looking at the presets changes nothing.
+            Assert.Equal(oneBad, File.ReadAllText(path));
+            store.Delete("other");
+            Assert.Equal(oneBad, File.ReadAllText(path + ".bad"));
+            Assert.Equal(["mine"], new PresetStore(path).Presets.Select(p => p.Id));
+            Assert.Null(new PresetStore(path).LoadProblem);
+
+            File.WriteAllText(path, "{ \"version\": 5, \"presets\": [ { \"id\":");
+            store = new PresetStore(path);
+            Assert.Equal(Preset.BuiltIns.Select(p => p.Id), store.Presets.Select(p => p.Id));
+            Assert.NotNull(store.LoadProblem);
+            store.Save(Preset.PlaneCopy with { Id = "new" });
+            Assert.StartsWith("{ \"version\": 5, \"presets\": [ { \"id\":", File.ReadAllText(path + "-2.bad"));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Two_running_copies_keep_each_others_presets_and_settings()
+    {
+        var dir = Directory.CreateTempSubdirectory("presets-shared").FullName;
+        try
+        {
+            var path = Path.Combine(dir, "presets.json");
+            PresetStore a = new(path), b = new(path);
+            await Task.WhenAll(new[] { a, b }.Select((store, copy) => Task.Run(() =>
+            {
+                for (var i = 0; i < 20; i++)
+                    store.Save(Preset.PlaneCopy with { Id = $"{copy}-{i}" });
+            })));
+            Assert.Equal(40 + Preset.BuiltIns.Count, new PresetStore(path).Presets.Count);
+
+            var settingsPath = Path.Combine(dir, "settings.json");
+            SettingsStore c = new(settingsPath), d = new(settingsPath);
+            c.Update(s => s with { LastVideoPresetId = "video" });
+            d.Update(s => s with { HardwareDecoding = false });
+            Assert.Equal("video", d.Current.LastVideoPresetId);
+            Assert.Equal(("video", false), (new SettingsStore(settingsPath).Current.LastVideoPresetId, new SettingsStore(settingsPath).Current.HardwareDecoding));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void One_bad_setting_doesnt_cost_the_others()
+    {
+        var dir = Directory.CreateTempSubdirectory("settings-damaged").FullName;
+        try
+        {
+            var path = Path.Combine(dir, "settings.json");
+            File.WriteAllText(path, """{ "theme": "Sepia", "hardwareDecoding": false, "recentProjects": ["/p/x.mfvp"] }""");
+            var store = new SettingsStore(path);
+            Assert.NotNull(store.LoadProblem);
+            Assert.Equal(ThemeChoice.Dark, store.Current.Theme);
+            Assert.False(store.Current.HardwareDecoding);
+            Assert.Equal(["/p/x.mfvp"], store.Current.RecentProjects);
+            store.Update(s => s with { Notifications = false });
+            Assert.Contains("Sepia", File.ReadAllText(path + ".bad"));
+            Assert.Null(new SettingsStore(path).LoadProblem);
+            Assert.False(new SettingsStore(path).Current.HardwareDecoding);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Settings_saved_before_a_setting_existed_get_its_default()
     {
         var path = Path.Combine(Path.GetTempPath(), $"settings-{Guid.NewGuid():N}.json");
