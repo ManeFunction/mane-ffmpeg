@@ -23,14 +23,10 @@ public static partial class ExportPlanner
     public static ExportPlan Plan(ExportJob job)
     {
         var ctx = Prepare(job);
-        foreach (var item in ctx.Items)
-        foreach (var file in new[] { item.Source, ctx.Job.State.AudioSourceOf(item.Clip) }.OfType<SourceMedia>().Distinct())
-        {
-            if (SameFile(file.Path, job.OutputPath))
-                throw new ExportPlanException(
-                    $"The output file is one of the {(file == item.Source ? "source videos" : "audio files")}. Choose another name.");
-        }
-        if (ctx.Track.Select(t => t.Heard.File).Distinct().FirstOrDefault(f => SameFile(f.Path, job.OutputPath)) is not null)
+        // All of the project's files, not just the ones on the timeline: undo may bring those back.
+        if (job.State.Sources.Any(s => FilePaths.Same(s.Path, job.OutputPath)))
+            throw new ExportPlanException("The output file is one of the source videos. Choose another name.");
+        if (job.State.AudioFiles.Any(f => FilePaths.Same(f.Path, job.OutputPath)))
             throw new ExportPlanException("The output file is one of the audio files. Choose another name.");
 
         if (job.Preset.Kind == PresetKind.Audio)
@@ -753,26 +749,6 @@ public static partial class ExportPlanner
         args.VideoCodec is { } codec
             ? codec == "copy" ? first.Video.Codec == "hevc" : codec.Contains("265") || codec.Contains("hevc")
             : false;
-
-    /// <summary>
-    /// Whether two paths name the same file: compared after resolving symbolic links, and ignoring case where the usual
-    /// file systems treat "clip.mp4" and "clip.MP4" as one file (<see cref="IPlatform.PathComparison"/>).
-    /// </summary>
-    private static bool SameFile(string a, string b) =>
-        string.Equals(RealPath(a), RealPath(b), Platform.Current.PathComparison);
-
-    private static string RealPath(string path)
-    {
-        var full = Path.GetFullPath(path);
-        try
-        {
-            return File.ResolveLinkTarget(full, returnFinalTarget: true)?.FullName ?? full;
-        }
-        catch (IOException)
-        {
-            return full;
-        }
-    }
 
     private static string ConcatQuote(string path) => "'" + path.Replace("'", "'\\''") + "'";
 }

@@ -25,6 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   with imported files or when you had just cleared a saved project.
 - Edits you make while a project is being saved no longer count as saved.
 - Edits you make while the app looks for keyframes (at the start of a stream copy export) no longer get into that export.
+- An export can't replace any of the project's own files. Before, it only checked the files on the timeline and missed
+  paths that go through a linked folder.
 
 ## [3.2.2] - 2026-12-21
 

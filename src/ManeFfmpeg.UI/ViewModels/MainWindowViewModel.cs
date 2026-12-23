@@ -236,7 +236,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable, IA
 
     /// <summary>The color <paramref name="path"/> has on the Audio tab, or will get once it is added.</summary>
     public Avalonia.Media.Color AudioFileColor(string path) =>
-        AudioFiles.FirstOrDefault(f => f.Path == path)?.Color ?? SourceItemViewModel.AudioColor(FreeColorIndex(AudioFiles));
+        AudioFiles.FirstOrDefault(f => FilePaths.Same(f.Path, path))?.Color ?? SourceItemViewModel.AudioColor(FreeColorIndex(AudioFiles));
 
     /// <summary>A video or audio file in the Files panel, by id.</summary>
     public SourceItemViewModel? FileItem(string id) =>
@@ -322,7 +322,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable, IA
 
     /// <summary>Where a just-probed audio file's sound ends (the catalog may not have it yet).</summary>
     private static TimeSpan? ProbedLength(ProjectState state, string fileId, IEnumerable<ProbedFile> probed) =>
-        state.HeardAudioFile(fileId, id => probed.FirstOrDefault(p => p.Path == state.AudioFile(id)?.Path)?.Info)?.End;
+        state.HeardAudioFile(fileId, id => probed.FirstOrDefault(p => FilePaths.Same(p.Path, state.AudioFile(id)?.Path))?.Info)?.End;
 
     private async Task<AddedFiles?> AddProbedAsync(IEnumerable<string> paths, AddRouting routing) =>
         await ProbeFilesAsync(paths) is { } results ? ProjectEditor.AddProbed(State, results, routing, NewSource) : null;

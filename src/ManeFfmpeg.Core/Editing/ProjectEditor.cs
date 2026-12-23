@@ -29,7 +29,7 @@ public static class ProjectEditor
     public static (ProjectState State, string Id) AddFile(ProjectState state, FileKind kind, SourceMedia file)
     {
         var files = state.Files(kind);
-        if (files.Find(f => f.Path == file.Path) is { } existing)
+        if (files.Find(f => FilePaths.Same(f.Path, file.Path)) is { } existing)
             return (state, existing.Id);
         return (state.WithFiles(kind, files.Add(file)), file.Id);
     }

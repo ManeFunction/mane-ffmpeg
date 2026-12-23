@@ -98,6 +98,8 @@ public class ExportPlannerTests
         string Refusal(ExportJob job) => Assert.Throws<ExportPlanException>(() => ExportPlanner.Plan(job)).Message;
 
         Assert.Contains("empty", Refusal(Job(Encode, media)));
+        // Imported but not on the timeline: exporting over it would still lose it.
+        Assert.Contains("source videos", Refusal(Job(Encode, media, C("a", 1, 3)) with { OutputPath = "/m/b.src" }));
         Assert.Contains("same format", Refusal(Job(Preset.PlaneCopy, media, C("a", 1, 3), C("b", 1, 3))));
         Assert.Contains("analyzed", Refusal(Job(Encode, new Dictionary<string, MediaInfo> { ["a"] = Media(10) }, C("missing", 1, 3)) with
         {

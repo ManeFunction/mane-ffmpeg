@@ -350,7 +350,7 @@ public sealed partial class ExportViewModel : ViewModelBase, IExportBar, IDispos
             : Path.GetFileNameWithoutExtension(first.Path) + (IsAudioMode ? "-audio" : "-edit");
         // Never one of the project's own files, even one that's missing right now.
         return OutputNaming.FreePath(dir, baseName, OutputNaming.Extension(SelectedPreset, Kind, State, Catalog.Media, first.Path),
-            c => State.Sources.Any(s => s.Path == c) || State.AudioFiles.Any(s => s.Path == c));
+            c => State.Sources.Any(s => FilePaths.Same(s.Path, c)) || State.AudioFiles.Any(s => FilePaths.Same(s.Path, c)));
     }
 
     internal void InvalidatePlanPreview()

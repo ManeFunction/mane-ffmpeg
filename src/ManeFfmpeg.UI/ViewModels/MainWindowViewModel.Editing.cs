@@ -316,7 +316,7 @@ public sealed partial class MainWindowViewModel
 
     /// <summary>How long a file from the file manager would play on A2, when it's already in the project and analyzed.</summary>
     public TimeSpan? TrackLengthOfPath(string path) =>
-        State.AudioFiles.FirstOrDefault(f => string.Equals(f.Path, Path.GetFullPath(path), ManeFfmpeg.Core.Platforms.Platform.Current.PathComparison)) is { } file
+        State.AudioFiles.FirstOrDefault(f => FilePaths.Same(f.Path, path)) is { } file
             ? TrackLength(file.Id)
             : null;
 
