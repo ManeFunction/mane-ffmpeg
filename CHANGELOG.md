@@ -44,6 +44,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - On Linux with several users, everyone can export. Before, only the first one to use the app could, because its temporary
   files were in a folder in `/tmp` that belonged to them. They're in the app's cache folder now.
 - A project saved on a monitor that's no longer connected opens on the main one instead of off screen.
+- On Linux, the installer puts the menu entry, icon and `.mfvp` file type where `XDG_DATA_HOME` says, and the menu entry
+  works when the home folder has a space in its path.
 
 ## [3.2.2] - 2026-12-21
 

@@ -16,9 +16,18 @@ public sealed partial class LinuxPlatform
 
     private static string DataHome => Xdg("XDG_DATA_HOME", Path.Combine(".local", "share"));
 
-    private static string MimePackage => Path.Combine(DataHome, "mime", "packages", "mane-ffmpeg-mime.xml");
+    /// <summary>
+    /// <see cref="DataHome"/> and ~/.local/share, where older versions' install.sh put the entries whatever XDG_DATA_HOME says.
+    /// </summary>
+    private static IReadOnlyList<string> EntryHomes => new[] { DataHome, Path.Combine(Home, ".local", "share") }.Distinct().ToList();
 
-    private static string DesktopFile => Path.Combine(DataHome, "applications", DesktopId);
+    private static string MimePackage => MimePackageIn(DataHome);
+
+    private static string MimePackageIn(string dataHome) => Path.Combine(dataHome, "mime", "packages", "mane-ffmpeg-mime.xml");
+
+    private static string DesktopFile => DesktopFileIn(DataHome);
+
+    private static string DesktopFileIn(string dataHome) => Path.Combine(dataHome, "applications", DesktopId);
 
     private static string MimeAppsList => Path.Combine(Xdg("XDG_CONFIG_HOME", ".config"), "mimeapps.list");
 
@@ -50,8 +59,11 @@ public sealed partial class LinuxPlatform
     public override async Task UnregisterProjectFilesAsync()
     {
         // Without the type, .mfvp files are plain JSON again; the desktop file stays as the menu entry.
-        DeleteFiles(MimePackage);
-        await RunAsync("update-mime-database", Path.Combine(DataHome, "mime"));
+        foreach (var home in EntryHomes.Where(home => File.Exists(MimePackageIn(home))))
+        {
+            DeleteFiles(MimePackageIn(home));
+            await RunAsync("update-mime-database", Path.Combine(home, "mime"));
+        }
         if (File.Exists(MimeAppsList))
             AtomicFile.WriteAllText(MimeAppsList, WithoutAssociations(File.ReadAllText(MimeAppsList), MimeType));
     }

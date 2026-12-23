@@ -24,7 +24,7 @@ cat > "$DIR/mane-ffmpeg.desktop" <<'DESKTOP'
 Type=Application
 Name=Mane FFmpeg
 Comment=Cut, reorder and export videos with your system ffmpeg
-Exec=@APPDIR@/app/ManeFfmpeg %F
+Exec="@APPDIR@/app/ManeFfmpeg" %F
 Icon=mane-ffmpeg
 Terminal=false
 Categories=AudioVideo;Video;AudioVideoEditing;
@@ -48,14 +48,19 @@ cat > "$DIR/install.sh" <<'INSTALL'
 set -euo pipefail
 SRC="$(cd "$(dirname "$0")" && pwd)"
 DEST="$HOME/.local/opt/mane-ffmpeg"
-mkdir -p "$DEST" "$HOME/.local/share/applications" "$HOME/.local/share/icons/hicolor/512x512/apps" "$HOME/.local/share/mime/packages" "$HOME/.local/bin"
+# Where the desktop looks for the user's own menu entries; the spec ignores a relative path.
+DATA="${XDG_DATA_HOME:-}"
+[[ "$DATA" == /* ]] || DATA="$HOME/.local/share"
+mkdir -p "$DEST" "$DATA/applications" "$DATA/icons/hicolor/512x512/apps" "$DATA/mime/packages" "$HOME/.local/bin"
 cp -R "$SRC/app" "$DEST/"
-sed "s|@APPDIR@|$DEST|g" "$SRC/mane-ffmpeg.desktop" > "$HOME/.local/share/applications/mane-ffmpeg.desktop"
-cp "$SRC/mane-ffmpeg.png" "$HOME/.local/share/icons/hicolor/512x512/apps/mane-ffmpeg.png"
-cp "$SRC/mane-ffmpeg-mime.xml" "$HOME/.local/share/mime/packages/"
+# Escaped for the quoted Exec argument (as LinuxPlatform.ExecArgument does), then for sed's replacement.
+exec_dir="$(printf '%s' "$DEST" | sed -e 's/["`$\\]/\\&/g' -e 's/\\/\\\\/g' -e 's/%/%%/g' | sed -e 's/[\\&|]/\\&/g')"
+sed "s|@APPDIR@|$exec_dir|g" "$SRC/mane-ffmpeg.desktop" > "$DATA/applications/mane-ffmpeg.desktop"
+cp "$SRC/mane-ffmpeg.png" "$DATA/icons/hicolor/512x512/apps/mane-ffmpeg.png"
+cp "$SRC/mane-ffmpeg-mime.xml" "$DATA/mime/packages/"
 ln -sf "$DEST/app/ManeFfmpeg" "$HOME/.local/bin/mane-ffmpeg"
-command -v update-mime-database >/dev/null && update-mime-database "$HOME/.local/share/mime" || true
-command -v update-desktop-database >/dev/null && update-desktop-database "$HOME/.local/share/applications" || true
+command -v update-mime-database >/dev/null && update-mime-database "$DATA/mime" || true
+command -v update-desktop-database >/dev/null && update-desktop-database "$DATA/applications" || true
 echo "Installed. Needs ffmpeg and libmpv (e.g. sudo apt install ffmpeg libmpv2)."
 INSTALL
 chmod +x "$DIR/install.sh"

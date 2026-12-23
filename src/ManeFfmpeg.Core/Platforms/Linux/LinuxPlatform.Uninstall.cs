@@ -6,7 +6,7 @@ namespace ManeFfmpeg.Core.Platforms.Linux;
 /// </summary>
 public sealed partial class LinuxPlatform
 {
-    private static string IconFile => Path.Combine(DataHome, "icons", "hicolor", "512x512", "apps", "mane-ffmpeg.png");
+    private static string IconFileIn(string dataHome) => Path.Combine(dataHome, "icons", "hicolor", "512x512", "apps", "mane-ffmpeg.png");
 
     /// <summary>The command install.sh links to the app.</summary>
     private static string CommandLink => Path.Combine(Home, ".local", "bin", LinuxName);
@@ -23,10 +23,11 @@ public sealed partial class LinuxPlatform
         new("Project file type (.mfvp)", UnregisterProjectFilesAsync),
         new("App menu entry and icon, and the mane-ffmpeg command", async () =>
         {
+            var files = EntryHomes.SelectMany(home => new[] { DesktopFileIn(home), IconFileIn(home) }).ToList();
             // Only the link install.sh made: a mane-ffmpeg of the user's own stays.
-            DeleteFiles(new FileInfo(CommandLink).LinkTarget is not null
-                ? [DesktopFile, IconFile, CommandLink]
-                : [DesktopFile, IconFile]);
+            if (new FileInfo(CommandLink).LinkTarget is not null)
+                files.Add(CommandLink);
+            DeleteFiles([.. files]);
             await RunAsync("update-desktop-database", Path.GetDirectoryName(DesktopFile)!);
         }),
     ];
