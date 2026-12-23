@@ -195,10 +195,6 @@ public sealed class AudioBreakDetector
 }
 
 /// <summary>
-/// Reads an audio stream's packet timestamps and hashes with ffprobe and finds its <see cref="AudioBreak"/>s and
-/// replays; for each replay it then looks for the replayed picture (<see cref="VideoReplayScanner"/>).
-/// </summary>
-/// <summary>
 /// Audio break scans (<see cref="AudioBreakScanner"/>) of a file's audio streams, kept per file version and stream, so
 /// repairing again is instant. Belongs to one set of tools: new tools start with none.
 /// </summary>
@@ -227,6 +223,10 @@ public sealed class AudioBreakService(FfmpegTools tools)
     private static string Key(string path, MediaInfo media, AudioStreamInfo stream) => $"{path}\n{media.Stamp}\n{stream.Index}";
 }
 
+/// <summary>
+/// Reads an audio stream's packet timestamps and hashes with ffprobe and finds its <see cref="AudioBreak"/>s and
+/// replays; for each replay it then looks for the replayed picture (<see cref="VideoReplayScanner"/>).
+/// </summary>
 public sealed class AudioBreakScanner(FfmpegTools tools)
 {
     /// <param name="progress">The fraction of the file read so far.</param>
