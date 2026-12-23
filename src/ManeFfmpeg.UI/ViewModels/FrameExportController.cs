@@ -44,7 +44,7 @@ internal sealed class FrameExportController(MainWindowViewModel owner, IExportBa
     }
 
     /// <summary>The ffmpeg commands saving the marked frames with the last options, for the command panel.</summary>
-    public override string CommandPreview(FfmpegTools tools)
+    protected override string CommandPreview(FfmpegTools tools)
     {
         var (items, _) = Items();
         if (items.Count == 0)
@@ -95,7 +95,7 @@ internal sealed class FrameExportController(MainWindowViewModel owner, IExportBa
         var count = items.Count;
         var crop = owner.State.Crop;
         var skipped = unreadable > 0 ? $" ({unreadable} marked frame{(unreadable == 1 ? "'s video" : "s' videos")} can't be read)" : "";
-        await RunBatchAsync($"Exporting {count} frame{(count == 1 ? "" : "s")}", "Export frames", count, converting: false, Texts,
+        await RunBatchAsync($"Exporting {count} frame{(count == 1 ? "" : "s")}", "Export frames", count, Texts,
             (session, progress) => FrameExport.SaveAsync(items, options, crop, tools, session, progress),
             (saved, took) => $"✓ Exported {saved} as {options.Format.Name} to {options.OutputFolder} in {took}", note: skipped);
     }

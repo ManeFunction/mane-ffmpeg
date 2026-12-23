@@ -32,7 +32,7 @@ internal sealed class AudioConversionController(MainWindowViewModel owner, IExpo
             : null;
 
     /// <summary>The ffmpeg commands converting the Audio tab's files with the last options, for the command panel.</summary>
-    public override string CommandPreview(FfmpegTools tools)
+    protected override string CommandPreview(FfmpegTools tools)
     {
         if (AudioConversion.FromChoice(App.Settings.Current.LastAudioConversion) is not { } options)
             return "Each audio file is converted with its own ffmpeg command, using the options chosen in the Convert audio dialog.";
@@ -87,7 +87,7 @@ internal sealed class AudioConversionController(MainWindowViewModel owner, IExpo
         }
         var byId = ready.ToDictionary(r => r.File.Id, r => r.File);
         var count = ready.Count;
-        await RunBatchAsync($"Converting {count} audio file{(count == 1 ? "" : "s")}", "Convert audio", count, converting: true, Texts,
+        await RunBatchAsync($"Converting {count} audio file{(count == 1 ? "" : "s")}", "Convert audio", count, Texts,
             (session, progress) => AudioConversion.ConvertAsync([.. ready.Select(r => r.Input!)], options, tools, session, progress),
             (saved, took) => $"✓ Converted {saved} to {options.Format.Name} in {took}",
             u =>

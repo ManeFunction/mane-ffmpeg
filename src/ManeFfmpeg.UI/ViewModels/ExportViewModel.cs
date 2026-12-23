@@ -4,7 +4,6 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ManeFfmpeg.UI.Services;
 using ManeFfmpeg.Core.Ffmpeg;
-using ManeFfmpeg.Core.Media;
 using ManeFfmpeg.Core.Model;
 using ManeFfmpeg.Core.Persistence;
 
@@ -20,39 +19,21 @@ public sealed partial class ExportViewModel : ViewModelBase, IExportBar, IDispos
     private ExportSession? _session;
     private string? _lastOutputPath;
 
-    /// <summary>The running export's latest progress, or what it's doing before ffmpeg starts.</summary>
-    private ExportProgress? _progress;
-    private string? _preparing;
-
     /// <summary>The running job's progress text, told whether it's paused.</summary>
     private Func<bool, string>? _progressText;
 
-    /// <summary>The modes whose jobs ask for their own options (Convert audio, Export frames) instead of a preset.</summary>
+    /// <summary>What each mode of the export button does. The project saves the video job's preset and output path.</summary>
     private readonly Dictionary<ExportButtonMode, IExportBarJob> _jobs;
+    private readonly PresetExportJob _video;
+    private readonly PresetExportJob _audio;
 
-    /// <summary>The current mode's job; null for exporting the video or its audio with a preset.</summary>
-    private IExportBarJob? CurrentJob => _jobs.GetValueOrDefault(Mode);
+    private IExportBarJob CurrentJob => _jobs[Mode];
 
-    /// <summary>An existing output file the user agreed to replace (in the save dialog or when asked).</summary>
-    private string? _confirmedOutputPath;
+    /// <summary>The job of a kind of preset; it keeps that mode's preset and explicit output path.</summary>
+    private PresetExportJob Choice(PresetKind kind) => kind == PresetKind.Audio ? _audio : _video;
 
-    /// <summary>
-    /// Each mode's preset and explicit output path; <see cref="SelectedPreset"/> and <see cref="OutputPath"/> show the
-    /// current mode's. The project saves the video ones; the audio ones last while the window is open.
-    /// </summary>
-    private readonly ModeChoice[] _modes = [new(), new()];
-
-    /// <summary>A mode's preset and explicit output path (null: automatic).</summary>
-    private sealed class ModeChoice
-    {
-        public Preset? Preset;
-        public string? OutputPath;
-    }
-
-    private ModeChoice Choice(PresetKind kind) => _modes[(int)kind];
-
-    /// <summary>The current mode's choice.</summary>
-    private ModeChoice CurrentChoice => Choice(Kind);
+    /// <summary>The job whose presets the menu shows; <see cref="SelectedPreset"/> and <see cref="OutputPath"/> are its.</summary>
+    private PresetExportJob CurrentChoice => Choice(Kind);
 
     /// <summary>Set while the menu is refilled, when its selection changing isn't the user's choice.</summary>
     private bool _refilling;
@@ -63,8 +44,6 @@ public sealed partial class ExportViewModel : ViewModelBase, IExportBar, IDispos
     /// </summary>
     private bool _selectingFromCode;
 
-    private ProjectState State => _owner.State;
-    private SourceCatalog Catalog => _owner.Catalog;
     private IMainWindowView? View => _owner.View;
 
     /// <summary>The current mode's presets: video presets for Export video, audio presets for Extract audio.</summary>
@@ -92,11 +71,7 @@ public sealed partial class ExportViewModel : ViewModelBase, IExportBar, IDispos
     /// The preset and output path can be changed: not while exporting, and not used for converting audio or saving
     /// frames.
     /// </summary>
-    public bool UsesPresets => IsIdle && CurrentJob is null;
-
-    /// <summary>The Audio tab's files are being converted; the project is read-only meanwhile.</summary>
-    [ObservableProperty]
-    public partial bool IsConvertingAudio { get; private set; }
+    public bool UsesPresets => IsIdle && CurrentJob is PresetExportJob;
 
     /// <summary>The presets the menu shows: audio ones for saving audio, video ones otherwise.</summary>
     public PresetKind Kind => KindOf(Mode);
@@ -150,7 +125,7 @@ public sealed partial class ExportViewModel : ViewModelBase, IExportBar, IDispos
 
     private bool CanPauseExport => IsExporting && !IsExportPaused;
 
-    public string OutputDisplay => CurrentJob?.OutputDisplay ?? OutputPath ?? (DefaultOutputPath() is { } p ? $"{p}  (automatic)" : "Choose where to save…");
+    public string OutputDisplay => CurrentJob.OutputDisplay;
 
     public string OutputExtensionHint => SelectedPreset is { Extension.Length: > 0 } p ? $".{p.Extension}"
         : IsAudioMode ? "by audio codec" : "same as source";
@@ -158,8 +133,12 @@ public sealed partial class ExportViewModel : ViewModelBase, IExportBar, IDispos
     public ExportViewModel(MainWindowViewModel owner)
     {
         _owner = owner;
+        _video = new PresetExportJob(owner, this, PresetKind.Video);
+        _audio = new PresetExportJob(owner, this, PresetKind.Audio);
         _jobs = new()
         {
+            [ExportButtonMode.Video] = _video,
+            [ExportButtonMode.Audio] = _audio,
             [ExportButtonMode.Convert] = new AudioConversionController(owner, this),
             [ExportButtonMode.Frames] = new FrameExportController(owner, this),
         };
@@ -257,8 +236,8 @@ public sealed partial class ExportViewModel : ViewModelBase, IExportBar, IDispos
         ExportLog = null;
         if (oldValue != newValue)
         {
-            _jobs.GetValueOrDefault(oldValue)?.Left();
-            _jobs.GetValueOrDefault(newValue)?.Entered();
+            _jobs[oldValue].Left();
+            _jobs[newValue].Entered();
         }
         InvalidatePlanPreview();
     }
@@ -341,18 +320,6 @@ public sealed partial class ExportViewModel : ViewModelBase, IExportBar, IDispos
         OutputPath = output;
     }
 
-    private string? DefaultOutputPath()
-    {
-        if (State.Sources.FirstOrDefault() is not { } first)
-            return null;
-        var dir = Path.GetDirectoryName(first.Path)!;
-        var baseName = _owner.FilePath is not null ? _owner.ProjectName
-            : Path.GetFileNameWithoutExtension(first.Path) + (IsAudioMode ? "-audio" : "-edit");
-        // Never one of the project's own files, even one that's missing right now.
-        return OutputNaming.FreePath(dir, baseName, OutputNaming.Extension(SelectedPreset, Kind, State, Catalog.Media, first.Path),
-            c => State.Sources.Any(s => FilePaths.Same(s.Path, c)) || State.AudioFiles.Any(s => FilePaths.Same(s.Path, c)));
-    }
-
     internal void InvalidatePlanPreview()
     {
         OnPropertyChanged(nameof(OutputDisplay));
@@ -369,17 +336,9 @@ public sealed partial class ExportViewModel : ViewModelBase, IExportBar, IDispos
             CommandPreview = _app.ToolsError;
             return;
         }
-        if (CurrentJob is { } job)
-        {
-            CommandPreview = job.CommandPreview(tools);
-            return;
-        }
         try
         {
-            var plan = await PlanAsync(OutputPath ?? DefaultOutputPath() ?? "out.mp4", Path.Combine(AppPaths.TempDirectory, "preview"),
-                status => CommandPreview = status);
-            var notes = plan.Notes.Count > 0 ? string.Join("\n", plan.Notes.Select(n => "• " + n)) + "\n\n" : "";
-            CommandPreview = notes + plan.CommandText(tools.Ffmpeg);
+            CommandPreview = await CurrentJob.CommandPreviewAsync(tools, status => CommandPreview = status);
         }
         catch (Exception ex)
         {
@@ -387,50 +346,17 @@ public sealed partial class ExportViewModel : ViewModelBase, IExportBar, IDispos
         }
     }
 
-    /// <param name="status">Shows what planning is waiting for (the export's progress row, or the command panel).</param>
-    private async Task<ExportPlan> PlanAsync(string output, string workDir, Action<string> status)
-    {
-        if (SelectedPreset is not { } preset)
-            throw new ExportPlanException("Choose a preset.");
-        // The edit as it is now: finding keyframes takes a while, and edits made meanwhile belong to the next export.
-        var state = State;
-        var media = Catalog.Media;
-        var keyframes = new Dictionary<string, KeyframeIndex>();
-        if (PresetAnalysis.Of(preset).VideoCopy)
-        {
-            foreach (var source in state.Sources.Where(s => state.Timeline.Clips.Any(c => c.SourceId == s.Id)))
-            {
-                if (!media.ContainsKey(source.Id))
-                    continue;
-                if (Catalog.Keyframes(source) is not { } index)
-                {
-                    status($"Finding keyframes in {source.DisplayName}…");
-                    index = await Catalog.KeyframesAsync(source);
-                }
-                keyframes[source.Id] = index;
-            }
-        }
-        return ExportPlanner.Plan(new ExportJob
-        {
-            State = state,
-            Media = media,
-            Preset = preset,
-            OutputPath = output,
-            WorkDirectory = workDir,
-            Keyframes = keyframes,
-        });
-    }
-
     [RelayCommand]
     private async Task ChooseOutput()
     {
         if (View is null)
             return;
-        var path = await View.PickOutputPathAsync(OutputPath ?? DefaultOutputPath() ?? "export.mp4");
+        var job = CurrentChoice;
+        var path = await View.PickOutputPathAsync(job.OutputPath ?? job.DefaultOutputPath() ?? "export.mp4");
         if (path is null)
             return;
         // The save dialog has already asked about replacing an existing file.
-        _confirmedOutputPath = path;
+        job.ConfirmedOutputPath = path;
         OutputPath = path;
     }
 
@@ -445,74 +371,12 @@ public sealed partial class ExportViewModel : ViewModelBase, IExportBar, IDispos
             ShowResult(_app.ToolsError ?? "ffmpeg not found", failed: true);
             return;
         }
-        if (CurrentJob is { } job)
-        {
-            await job.RunAsync(tools);
-            return;
-        }
-        var output = OutputPath ?? DefaultOutputPath();
-        if (output is null)
-        {
-            ShowResult("Add videos to the timeline first.", failed: true);
-            return;
-        }
-        var audio = IsAudioMode;
-        var what = audio ? "Extracting audio" : "Export";
-        // An output path restored from a project was never confirmed in the save dialog.
-        if (output != _confirmedOutputPath && File.Exists(output) && View is not null)
-        {
-            var answer = await View.AskAsync($"Replace “{Path.GetFileName(output)}”?",
-                $"A file with this name already exists in {Path.GetDirectoryName(output)}. Exporting will replace it.",
-                "Replace", "Cancel");
-            if (answer != 0)
-                return;
-            _confirmedOutputPath = output;
-        }
-
-        _progress = null;
-        _preparing = "Preparing…";
-        string? saved = null;
-        // Started before planning, so a pause while finding keyframes holds the export too.
-        var session = BeginJob($"{(audio ? "Extracting audio to" : "Exporting")} {Path.GetFileName(output)}", "Export",
-            paused => ExportText.Progress(_progress, paused, _preparing), converting: false);
-        try
-        {
-            var plan = await PlanAsync(output, ExportSession.NewWorkDirectory("export"), ShowPreparing);
-            var result = await session.RunAsync(tools, plan, new Progress<ExportProgress>(OnExportProgress));
-            switch (result.Outcome)
-            {
-                case ExportOutcome.Succeeded:
-                    saved = output;
-                    ShowResult($"✓ {result.Message} in {ExportText.Duration(result.Elapsed)}", failed: false);
-                    await _app.NotifyAsync(audio ? "Audio extracted" : "Export finished", $"{Path.GetFileName(output)} is ready ({ExportText.Duration(result.Elapsed)}).");
-                    break;
-                case ExportOutcome.Cancelled:
-                    ShowResult($"{what} cancelled.", failed: false);
-                    break;
-                default:
-                    ShowResult($"{what} failed: {result.Message}", failed: true, result.Log);
-                    await _app.NotifyAsync($"{what} failed", $"{Path.GetFileName(output)}: {result.Message}");
-                    break;
-            }
-        }
-        catch (ExportPlanException ex)
-        {
-            ShowResult(ex.Message, failed: true);
-        }
-        catch (Exception ex)
-        {
-            ShowResult($"{what} failed: {ex.Message}", failed: true, ex.ToString());
-        }
-        finally
-        {
-            EndJob(saved);
-        }
+        await CurrentJob.RunAsync(tools);
     }
 
-    public ExportSession BeginJob(string title, string kind, Func<bool, string> progressText, bool converting)
+    public ExportSession BeginJob(string title, string kind, Func<bool, string> progressText)
     {
         IsExporting = true;
-        IsConvertingAudio = converting;
         ExportFailed = false;
         CanReveal = false;
         ExportLog = null;
@@ -536,23 +400,10 @@ public sealed partial class ExportViewModel : ViewModelBase, IExportBar, IDispos
         CanReveal = output is not null;
         IsExporting = false;
         IsExportPaused = false;
-        IsConvertingAudio = false;
         _progressText = null;
         _session?.Dispose();
         _session = null;
         InvalidatePlanPreview();
-    }
-
-    private void ShowPreparing(string status)
-    {
-        _preparing = status;
-        ShowProgressText();
-    }
-
-    private void OnExportProgress(ExportProgress p)
-    {
-        _progress = p;
-        ReportJob(p.Fraction * 100);
     }
 
     private void ShowProgressText()
