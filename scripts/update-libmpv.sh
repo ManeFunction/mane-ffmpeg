@@ -21,7 +21,8 @@ api="https://api.github.com/repos/$REPO/releases/${tag:+tags/$tag}"
 [ -n "$tag" ] || api="${api}latest"
 auth=()
 [ -z "${GH_TOKEN:-}" ] || auth=(-H "Authorization: Bearer $GH_TOKEN")
-release="$(curl -fsSL --retry 3 "${auth[@]}" -H "Accept: application/vnd.github+json" "$api")"
+# The ${auth[@]+...} form: macOS's bash 3.2 takes an empty array for an unset variable.
+release="$(curl -fsSL --retry 3 ${auth[@]+"${auth[@]}"} -H "Accept: application/vnd.github+json" "$api")"
 
 # The asset URLs carry the tag and file name: .../releases/download/<tag>/mpv-dev-lgpl-<arch>-<date>-git-<hash>.7z
 # (the x86_64-v3 build needs AVX2, so it isn't the one bundled).
