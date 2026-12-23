@@ -392,12 +392,15 @@ public sealed partial class ExportViewModel : ViewModelBase, IExportBar, IDispos
     {
         if (SelectedPreset is not { } preset)
             throw new ExportPlanException("Choose a preset.");
+        // The edit as it is now: finding keyframes takes a while, and edits made meanwhile belong to the next export.
+        var state = State;
+        var media = Catalog.Media;
         var keyframes = new Dictionary<string, KeyframeIndex>();
         if (PresetAnalysis.Of(preset).VideoCopy)
         {
-            foreach (var source in State.Sources.Where(s => State.Timeline.Clips.Any(c => c.SourceId == s.Id)))
+            foreach (var source in state.Sources.Where(s => state.Timeline.Clips.Any(c => c.SourceId == s.Id)))
             {
-                if (Catalog.Info(source.Id) is null)
+                if (!media.ContainsKey(source.Id))
                     continue;
                 if (Catalog.Keyframes(source) is not { } index)
                 {
@@ -409,8 +412,8 @@ public sealed partial class ExportViewModel : ViewModelBase, IExportBar, IDispos
         }
         return ExportPlanner.Plan(new ExportJob
         {
-            State = State,
-            Media = Catalog.Media,
+            State = state,
+            Media = media,
             Preset = preset,
             OutputPath = output,
             WorkDirectory = workDir,
