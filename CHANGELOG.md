@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- An export that fails or is cancelled no longer deletes the file it was going to replace. The new file takes the old
+  one's place only when it's completely done.
+
 ## [3.2.2] - 2026-12-21
 
 ### Added

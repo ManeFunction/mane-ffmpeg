@@ -26,7 +26,6 @@ public sealed record ExportResult(ExportOutcome Outcome, string Message, TimeSpa
 public sealed class ExportRunner(FfmpegTools tools)
 {
     private const int LogLines = 40;
-    private const int DeleteAttempts = 30;
 
     private readonly Lock _lock = new();
 
@@ -92,7 +91,7 @@ public sealed class ExportRunner(FfmpegTools tools)
         }
         var total = plan.Steps.Aggregate(TimeSpan.Zero, (s, step) => s + step.Duration);
         var doneBefore = TimeSpan.Zero;
-        var outputTouched = false;
+        var output = new PendingOutput(plan);
         var log = new Queue<string>();
 
         try
@@ -104,7 +103,6 @@ public sealed class ExportRunner(FfmpegTools tools)
             foreach (var step in plan.Steps)
             {
                 await WhilePausedAsync(ct);
-                outputTouched |= step.WritesOutput;
                 var parser = new ProgressParser();
                 var stepStart = doneBefore;
                 var stepStarted = Stopwatch.GetTimestamp();
@@ -125,6 +123,8 @@ public sealed class ExportRunner(FfmpegTools tools)
                 var arguments = step.Shift is { } shift
                     ? shift.ArgumentsFor(TimeFormat.Seconds(await ConcatShiftAsync(shift.ListPath, ct)))
                     : step.Arguments;
+                if (step.WritesOutput)
+                    arguments = output.Redirect(arguments);
 
                 using var stalled = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 var command = Platform.Current.StartPausable(tools.Ffmpeg, arguments, OnStarted, parser.Feed, line =>
@@ -143,7 +143,7 @@ public sealed class ExportRunner(FfmpegTools tools)
                 }
                 catch (OperationCanceledException) when (!ct.IsCancellationRequested)
                 {
-                    await DeleteOutputAsync(outputPath, outputTouched);
+                    await output.DiscardAsync();
                     var minutes = StallTimeout.TotalMinutes;
                     var message = $"ffmpeg stopped making progress ({step.Title}) and was stopped after {(minutes >= 1 ? $"{minutes:0.#} min" : $"{StallTimeout.TotalSeconds:0} s")}";
                     string text;
@@ -164,7 +164,7 @@ public sealed class ExportRunner(FfmpegTools tools)
 
                 if (result.ExitCode != 0)
                 {
-                    await DeleteOutputAsync(outputPath, outputTouched);
+                    await output.DiscardAsync();
                     string text;
                     lock (log)
                         text = string.Join('\n', log);
@@ -174,17 +174,19 @@ public sealed class ExportRunner(FfmpegTools tools)
                 doneBefore += step.Duration;
             }
 
+            if (await output.CommitAsync() is { } notReplaced)
+                return new ExportResult(ExportOutcome.Failed, notReplaced, RunningTime());
             progress?.Report(new ExportProgress(1, total, total, null, TimeSpan.Zero, "Done"));
             return new ExportResult(ExportOutcome.Succeeded, $"Saved {Path.GetFileName(outputPath)}", RunningTime());
         }
         catch (OperationCanceledException)
         {
-            await DeleteOutputAsync(outputPath, outputTouched);
+            await output.DiscardAsync();
             return new ExportResult(ExportOutcome.Cancelled, "Export cancelled", RunningTime());
         }
         catch (Exception ex)
         {
-            await DeleteOutputAsync(outputPath, outputTouched);
+            await output.DiscardAsync();
             return new ExportResult(ExportOutcome.Failed, ex.Message, RunningTime(), ex.ToString());
         }
         finally
@@ -283,35 +285,6 @@ public sealed class ExportRunner(FfmpegTools tools)
             : TimeSpan.Zero;
     }
 
-    private static Task DeleteOutputAsync(string path, bool touched) =>
-        touched ? WhileLockedAsync(() => { if (File.Exists(path)) File.Delete(path); }) : Task.CompletedTask;
-
     private static Task TryDeleteDirectoryAsync(string path) =>
-        WhileLockedAsync(() => { if (Directory.Exists(path)) Directory.Delete(path, recursive: true); });
-
-    /// <summary>
-    /// Runs <paramref name="delete"/>, retrying for a couple of seconds while the files are in use. On Windows a killed
-    /// ffmpeg holds its files until it has fully exited, and CliWrap only waits for the process it started, which for
-    /// Chocolatey's and Scoop's ffmpeg.exe is a shim whose child is the real ffmpeg.
-    /// </summary>
-    private static async Task WhileLockedAsync(Action delete)
-    {
-        for (var attempt = 1; ; attempt++)
-        {
-            try
-            {
-                delete();
-                return;
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                if (attempt == DeleteAttempts)
-                {
-                    AppLog.Write($"Can't clean up after the export: {ex.Message}");
-                    return;
-                }
-            }
-            await Task.Delay(100);
-        }
-    }
+        FileCleanup.DeleteAsync(() => { if (Directory.Exists(path)) Directory.Delete(path, recursive: true); });
 }
