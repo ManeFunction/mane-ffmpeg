@@ -35,7 +35,7 @@ public sealed class Uninstaller(
         new(Platform.Current.Uninstall, UpdateInstaller.InstalledPath(), self);
 
     /// <summary>What uninstalling deletes of the running copy; null when it doesn't run from a release package.</summary>
-    public string? AppPath => installed is not null ? platform.UninstallAppPath(installed) : null;
+    public AppFiles? App => installed is not null ? platform.UninstallApp(installed) : null;
 
     /// <summary>The folders and files the script deletes besides the app.</summary>
     public IReadOnlyList<string> DataPaths(bool keepSettings) =>
@@ -50,8 +50,8 @@ public sealed class Uninstaller(
             SettingsChoice.Remove => "Your presets and settings, caches, logs and temporary files",
             _ => "Your presets and settings (unless you keep them), caches, logs and temporary files",
         };
-        var appLine = AppPath is { } app
-            ? $"The app: {app}"
+        var appLine = App is { } app
+            ? app.Entries is null ? $"The app: {app.Folder}" : $"The app: {app.Folder} (your own files there stay)"
             : $"Not the app's own files: this copy doesn't run from a release package ({Environment.ProcessPath})";
         return string.Join("\n",
         [
@@ -102,11 +102,11 @@ public sealed class Uninstaller(
     /// </remarks>
     private async Task<PreparedUninstall> PrepareAsync(bool keepSettings)
     {
-        var app = AppPath;
+        var app = App;
         var directory = (newScriptDirectory ?? NewScriptDirectory)();
         // Next to the script, since the log folder is one of the things it deletes.
         var log = Path.Combine(directory, "mane-ffmpeg-uninstall.log");
-        AppLog.Write($"Uninstall: starting (keep settings: {keepSettings}, app: {app ?? "not a release package"}); log in {log}");
+        AppLog.Write($"Uninstall: starting (keep settings: {keepSettings}, app: {app?.Folder ?? "not a release package"}); log in {log}");
         var problems = await RemoveSystemEntriesAsync(platform.UninstallSteps);
         var plan = new UninstallPlan(app, DataPaths(keepSettings), self, log);
         return new PreparedUninstall(problems, platform.WriteUninstallScript(directory, plan), log);

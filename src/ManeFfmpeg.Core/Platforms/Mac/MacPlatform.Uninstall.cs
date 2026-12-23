@@ -38,7 +38,7 @@ public sealed partial class MacPlatform
         }),
     ];
 
-    public override string UninstallAppPath(string installed) => installed;
+    public override AppFiles UninstallApp(string installed) => new(installed);
 
     protected override string BeforeAppRemovedScript => $"{Quote(LsRegister)} -u \"$app\" 2>/dev/null || true";
 }

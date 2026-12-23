@@ -16,7 +16,7 @@ public interface IUninstallSupport
     IReadOnlyList<UninstallStep> UninstallSteps { get; }
 
     /// <summary>What uninstalling deletes of the copy whose <see cref="IPlatform.UpdateInstalledPath"/> is <paramref name="installed"/>.</summary>
-    string UninstallAppPath(string installed);
+    AppFiles UninstallApp(string installed);
 
     /// <summary>Writes the script that deletes the app and its files once it has quit (see <see cref="UninstallPlan"/>); returns its path.</summary>
     string WriteUninstallScript(string directory, UninstallPlan plan);

@@ -234,12 +234,18 @@ public interface IFrozenProcess
 public sealed record UpdatePlan(string Installed, string Staged, Version Version, IReadOnlyList<int> WaitFor, bool Relaunch,
     IReadOnlyList<string> Reopen, string Log, string? CleanUp);
 
+/// <summary>
+/// The files of an installed copy: all of <paramref name="Folder"/>, or, with <paramref name="Entries"/>, only those files
+/// and folders in it. What else is there is the user's own and stays; the folder goes only when that leaves it empty.
+/// </summary>
+public sealed record AppFiles(string Folder, IReadOnlyList<string>? Entries = null);
+
 /// <summary>What the uninstall script deletes, once every process in <paramref name="WaitFor"/> has exited.</summary>
-/// <param name="App">The app itself (<see cref="IUninstallSupport.UninstallAppPath"/>), or null to leave it (not a release package).</param>
+/// <param name="App">The app itself (<see cref="IUninstallSupport.UninstallApp"/>), or null to leave it (not a release package).</param>
 /// <param name="Remove">The folders and files to delete (<see cref="IUninstallSupport.UninstallDataPaths"/>, the temporary folder).</param>
 /// <param name="WaitFor">Processes that must exit first.</param>
 /// <param name="Log">The script appends its output here.</param>
-public sealed record UninstallPlan(string? App, IReadOnlyList<string> Remove, IReadOnlyList<int> WaitFor, string Log);
+public sealed record UninstallPlan(AppFiles? App, IReadOnlyList<string> Remove, IReadOnlyList<int> WaitFor, string Log);
 
 /// <summary>
 /// Installs missing tools with the platform's package manager, which may itself need installing first: Homebrew runs its

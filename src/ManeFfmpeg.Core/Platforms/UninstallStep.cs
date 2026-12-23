@@ -1,7 +1,7 @@
 namespace ManeFfmpeg.Core.Platforms;
 
 /// <summary>
-/// One thing uninstalling removes from the system while the app still runs (<see cref="IPlatform.UninstallSteps"/>).
+/// One thing uninstalling removes from the system while the app still runs (<see cref="IUninstallSupport.UninstallSteps"/>).
 /// The same step both describes itself in the confirmation and removes the entry, so the two can't drift apart.
 /// </summary>
 /// <param name="What">What it removes, as a confirmation bullet: "Quick Actions in Finder".</param>

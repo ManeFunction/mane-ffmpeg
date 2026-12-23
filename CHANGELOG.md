@@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Fixed
 - An export that fails or is cancelled no longer deletes the file it was going to replace. The new file takes the old
   one's place only when it's completely done.
+- Linux: uninstalling deletes only the app's own files. Before, it could delete the whole folder around `app/` with
+  everything you keep there, if that folder had any `install.sh` in it.
 
 ## [3.2.2] - 2026-12-21
 

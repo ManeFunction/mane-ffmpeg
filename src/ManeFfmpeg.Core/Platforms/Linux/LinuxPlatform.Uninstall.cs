@@ -32,13 +32,22 @@ public sealed partial class LinuxPlatform
         }),
     ];
 
+    /// <summary>What the release tarball holds next to app/ (scripts/package-linux.sh).</summary>
+    private static readonly string[] BundleFiles = ["install.sh", "mane-ffmpeg.png", "mane-ffmpeg.desktop", "mane-ffmpeg-mime.xml"];
+
     /// <summary>
-    /// The whole bundle: ~/.local/opt/mane-ffmpeg for the standard install, or the unpacked mane-ffmpeg folder (with its
-    /// install.sh) the app runs from. Just app/ when it's anywhere else.
+    /// app/ in ~/.local/opt/mane-ffmpeg for the standard install; the tarball's own files when the app runs from where it
+    /// was unpacked, which may be a folder the user keeps other things in; just app/ when it's anywhere else.
     /// </summary>
-    public override string UninstallAppPath(string installed)
+    public override AppFiles UninstallApp(string installed)
     {
-        var bundle = Path.GetDirectoryName(Path.GetFullPath(installed).TrimEnd('/'))!;
-        return RunsInstaller(installed) || File.Exists(Path.Combine(bundle, "install.sh")) ? bundle : installed;
+        var app = Path.GetFullPath(installed).TrimEnd('/');
+        var bundle = Path.GetDirectoryName(app)!;
+        if (RunsInstaller(app))
+            return new AppFiles(bundle, [AppFolder]);
+        // Any install.sh could be there; all four together are ours.
+        return BundleFiles.All(name => File.Exists(Path.Combine(bundle, name)))
+            ? new AppFiles(bundle, [AppFolder, .. BundleFiles])
+            : new AppFiles(app);
     }
 }

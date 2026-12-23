@@ -29,7 +29,10 @@ public sealed class UninstallScriptTests : IDisposable
         return path;
     }
 
-    private async Task<string> RunAsync(UnixPlatform platform, string? app, IReadOnlyList<string> remove, IReadOnlyList<int>? waitFor = null)
+    private Task<string> RunAsync(UnixPlatform platform, string? app, IReadOnlyList<string> remove, IReadOnlyList<int>? waitFor = null) =>
+        RunAsync(platform, app is null ? null : new AppFiles(app), remove, waitFor);
+
+    private async Task<string> RunAsync(UnixPlatform platform, AppFiles? app, IReadOnlyList<string> remove, IReadOnlyList<int>? waitFor = null)
     {
         var script = platform.WriteUninstallScript(Path.Combine(_dir, "tmp"), new UninstallPlan(app, remove, waitFor ?? [], Log));
         await Cli.Wrap("/bin/sh").WithArguments([script]).WithValidation(CommandResultValidation.None).ExecuteBufferedAsync();
@@ -56,11 +59,35 @@ public sealed class UninstallScriptTests : IDisposable
         Assert.DoesNotContain("not-there", log);
     }
 
+    /// <summary>The tarball unpacked into a folder the user already kept things in.</summary>
+    [UnixFact]
+    public async Task Deletes_only_the_apps_own_files_from_a_folder_with_others()
+    {
+        var linux = new LinuxPlatform();
+        Write("tools/app/ManeFfmpeg");
+        foreach (var name in new[] { "install.sh", "mane-ffmpeg.png", "mane-ffmpeg.desktop", "mane-ffmpeg-mime.xml" })
+            Write("tools/" + name);
+        var video = Write("tools/my videos/a.mp4");
+
+        var log = await RunAsync(linux, linux.UninstallApp(Path.Combine(_dir, "tools", "app")), []);
+
+        Assert.Contains("Uninstalled.", log);
+        Assert.True(File.Exists(video));
+        Assert.Equal([Path.Combine(_dir, "tools", "my videos")], Directory.GetFileSystemEntries(Path.Combine(_dir, "tools")));
+
+        // Without them, the folder goes too.
+        Directory.Delete(Path.Combine(_dir, "tools"), recursive: true);
+        File.Delete(Log);
+        Write("tools/app/ManeFfmpeg");
+        await RunAsync(linux, new AppFiles(Path.Combine(_dir, "tools"), ["app"]), []);
+        Assert.False(Directory.Exists(Path.Combine(_dir, "tools")));
+    }
+
     [UnixFact]
     public async Task Leaves_a_copy_that_isnt_a_release_package()
     {
         var dll = Write("dev/ManeFfmpeg.dll");
-        var log = await RunAsync(new LinuxPlatform(), app: null, [Path.Combine(_dir, "config")]);
+        var log = await RunAsync(new LinuxPlatform(), (AppFiles?)null, [Path.Combine(_dir, "config")]);
         Assert.Contains("its files stay", log);
         Assert.True(File.Exists(dll));
     }
@@ -72,7 +99,7 @@ public sealed class UninstallScriptTests : IDisposable
         using var app = Process.Start("sleep", "1");
         var started = Stopwatch.StartNew();
 
-        await RunAsync(new LinuxPlatform(), null, [Path.Combine(_dir, "config")], waitFor: [app.Id]);
+        await RunAsync(new LinuxPlatform(), (AppFiles?)null, [Path.Combine(_dir, "config")], waitFor: [app.Id]);
 
         Assert.True(started.Elapsed >= TimeSpan.FromSeconds(0.8), $"Didn't wait: {started.Elapsed}");
         Assert.False(Directory.Exists(Path.Combine(_dir, "config")));
@@ -83,7 +110,7 @@ public sealed class UninstallScriptTests : IDisposable
     {
         var bundle = Path.Combine(_dir, "Applications", "Mane FFmpeg.app");
         Write("Applications/Mane FFmpeg.app/Contents/MacOS/ManeFfmpeg");
-        var script = new MacPlatform().WriteUninstallScript(Path.Combine(_dir, "tmp"), new UninstallPlan(bundle, [], [], Log));
+        var script = new MacPlatform().WriteUninstallScript(Path.Combine(_dir, "tmp"), new UninstallPlan(new AppFiles(bundle), [], [], Log));
         Assert.Contains("lsregister' -u \"$app\"", File.ReadAllText(script));
 
         await Cli.Wrap("/bin/sh").WithArguments([script]).WithValidation(CommandResultValidation.None).ExecuteBufferedAsync();
@@ -132,17 +159,25 @@ public class UninstallPlanTests
         var dir = Directory.CreateTempSubdirectory("mane-ffmpeg-bundle").FullName;
         try
         {
+            string[] files = ["install.sh", "mane-ffmpeg.png", "mane-ffmpeg.desktop", "mane-ffmpeg-mime.xml"];
             var unpacked = Path.Combine(dir, "mane-ffmpeg");
             Directory.CreateDirectory(Path.Combine(unpacked, "app"));
-            File.WriteAllText(Path.Combine(unpacked, "install.sh"), "");
-            Assert.Equal(unpacked, linux.UninstallAppPath(Path.Combine(unpacked, "app")));
+            foreach (var name in files)
+                File.WriteAllText(Path.Combine(unpacked, name), "");
+            var bundle = linux.UninstallApp(Path.Combine(unpacked, "app"));
+            Assert.Equal(unpacked, bundle.Folder);
+            Assert.Equal(["app", .. files], bundle.Entries!);
 
+            // Another program's install.sh next to app/ doesn't make the folder ours.
             var loose = Path.Combine(dir, "somewhere", "app");
-            Assert.Equal(loose, linux.UninstallAppPath(loose));
+            Directory.CreateDirectory(loose);
+            File.WriteAllText(Path.Combine(dir, "somewhere", "install.sh"), "");
+            Assert.Equal(new AppFiles(loose), linux.UninstallApp(loose));
 
             var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-            Assert.Equal(Path.Combine(home, ".local", "opt", "mane-ffmpeg"),
-                linux.UninstallAppPath(Path.Combine(home, ".local", "opt", "mane-ffmpeg", "app")));
+            var standard = linux.UninstallApp(Path.Combine(home, ".local", "opt", "mane-ffmpeg", "app"));
+            Assert.Equal(Path.Combine(home, ".local", "opt", "mane-ffmpeg"), standard.Folder);
+            Assert.Equal(["app"], standard.Entries!);
         }
         finally
         {
@@ -157,7 +192,7 @@ public class UninstallPlanTests
         try
         {
             var app = Path.Combine(dir, "Mane FFmpeg");
-            var plan = new UninstallPlan(app, [Path.Combine(dir, "it's config")], [11, 22], Path.Combine(dir, "uninstall.log"));
+            var plan = new UninstallPlan(new AppFiles(app), [Path.Combine(dir, "it's config")], [11, 22], Path.Combine(dir, "uninstall.log"));
             var script = new WindowsPlatform().WriteUninstallScript(dir, plan);
             var bytes = File.ReadAllBytes(script);
             Assert.Equal([0xEF, 0xBB, 0xBF], bytes[..3]);
@@ -267,7 +302,7 @@ public class UninstallerTests
         Assert.Equal(["menu"], ran);
         Assert.Contains("finish Not removed: Broken entry (denied)", frontEnd.Calls);
         var plan = Assert.Single(platform.Plans);
-        Assert.Equal("/opt/app", plan.App);
+        Assert.Equal("/opt/app", plan.App!.Folder);
         Assert.DoesNotContain("/config", plan.Remove);
         Assert.Contains(Persistence.AppPaths.TempDirectory, plan.Remove);
         Assert.Single(platform.Started);
@@ -317,7 +352,7 @@ internal sealed class FakeUninstall : IUninstallSupport
 
     public IReadOnlyList<UninstallStep> UninstallSteps => Steps;
     public IReadOnlyList<string> UninstallDataPaths(bool keepSettings) => keepSettings ? ["/cache"] : ["/config", "/cache"];
-    public string UninstallAppPath(string installed) => installed;
+    public AppFiles UninstallApp(string installed) => new(installed);
 
     public string WriteUninstallScript(string directory, UninstallPlan plan)
     {

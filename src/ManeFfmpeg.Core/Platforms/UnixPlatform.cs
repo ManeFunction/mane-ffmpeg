@@ -69,7 +69,7 @@ public abstract partial class UnixPlatform : IPlatform, IUninstallSupport
     public IUninstallSupport Uninstall => this;
     public abstract IReadOnlyList<string> UninstallDataPaths(bool keepSettings);
     public abstract IReadOnlyList<UninstallStep> UninstallSteps { get; }
-    public abstract string UninstallAppPath(string installed);
+    public abstract AppFiles UninstallApp(string installed);
 
     public virtual bool TryChangeWindowFrame(nint handle, string? handleDescriptor, double topDown, double grow) => false;
 
@@ -325,11 +325,15 @@ public abstract partial class UnixPlatform : IPlatform, IUninstallSupport
     {
         Directory.CreateDirectory(directory);
         var removes = string.Join("\n", plan.Remove.Select(path => $"remove {Quote(path)}"));
+        // rmdir only takes an empty folder, so whatever else the user keeps there stays.
+        var removeApp = plan.App?.Entries is { } entries
+            ? string.Join("\n", entries.Select(entry => $"remove \"$app\"/{Quote(entry)}").Append("rmdir \"$app\" 2>/dev/null || echo \"Kept $app: it holds other files.\""))
+            : "remove \"$app\"";
         var app = plan.App is { } installed
             ? $"""
-                app={Quote(Path.GetFullPath(installed).TrimEnd('/'))}
+                app={Quote(Path.GetFullPath(installed.Folder).TrimEnd('/'))}
                 {BeforeAppRemovedScript}
-                remove "$app"
+                {removeApp}
                 """
             : "echo \"This copy doesn't run from a release package; its files stay.\"";
         var script = Path.Combine(directory, "mane-ffmpeg-uninstall.sh");

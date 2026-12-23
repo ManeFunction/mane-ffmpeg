@@ -45,14 +45,14 @@ public sealed partial class WindowsPlatform : IUninstallSupport
         Registry.CurrentUser.DeleteSubKeyTree($@"{Classes}\{Extension}", throwOnMissingSubKey: false);
     }
 
-    public string UninstallAppPath(string installed) => installed;
+    public AppFiles UninstallApp(string installed) => new(installed);
 
     public string WriteUninstallScript(string directory, UninstallPlan plan)
     {
         Directory.CreateDirectory(directory);
         var removes = string.Join("\r\n", plan.Remove.Select(path => $"Remove-WithRetry {PowerShellQuote(path)}"));
         var app = plan.App is { } installed
-            ? $"Remove-WithRetry {PowerShellQuote(Path.GetFullPath(installed).TrimEnd('\\', '/'))}"
+            ? $"Remove-WithRetry {PowerShellQuote(Path.GetFullPath(installed.Folder).TrimEnd('\\', '/'))}"
             : "Log \"This copy doesn't run from a release package; its files stay.\"";
         var script = Path.Combine(directory, "mane-ffmpeg-uninstall.ps1");
         WriteAfterQuitScript(script, new AfterQuitScript(
